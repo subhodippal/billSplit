@@ -1200,3 +1200,35 @@ body.no-scroll{ overflow:hidden; }
 }
 .pm-add{ display:flex; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
 .pm-add input[type=text]{ flex: 1; min-width: 0; }
+
+/* ---- Entry type toggle (Expense / Sent money) and categories ---- */
+.ef-mode{ display:grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--sage-bg); }
+.ef-mode button{
+  min-height: 40px; border: none; border-radius: 11px; background: transparent; color: var(--ink-soft);
+  font-family:'Inter',sans-serif; font-size: 14.5px; font-weight: 600; cursor: pointer;
+}
+.ef-mode button.on{ background: #fff; color: var(--sage); box-shadow: 0 1px 4px rgba(27,36,32,0.15); }
+.ef-chip .cat-emoji{ font-size: 16px; line-height: 1; }
+.cat-emoji.in-row{ margin-right: 4px; }
+.row-transfer .purpose-text{ font-style: italic; }
+.amt.transfer{ color: var(--gold, #9A6A12); }
+.cat-row .person-bal b{ color: var(--ink); }
+
+.ef-sendto{
+  flex: 0 0 auto; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--gold);
+  background: rgba(232,169,59,0.12); color: #9A6A12; font-family:'Inter',sans-serif; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.ef-sendto.on{ background: var(--sage-bg); border-color: var(--sage); color: var(--sage); }
+.ef-slots{ margin-top: -4px; }
+.ef-slots .ef-chip{ min-height: 36px; padding: 6px 12px; font-size: 13.5px; }
+.ef-newto{ display:flex; gap: 8px; margin-top: 10px; }
+.ef-newto input{ flex: 1; min-width: 0; }
+
+/* 5-column tiles: time-of-day row and the 3 x 5 category grid */
+.ef-grid{ display:grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.ef-grid .ef-chip{
+  flex-direction: column; justify-content: center; gap: 3px; min-height: 60px; padding: 6px 2px;
+  border-radius: 12px; font-size: 10.5px; line-height: 1.15; text-align: center; overflow-wrap: anywhere;
+}
+.ef-grid .ef-chip .cat-emoji{ font-size: 20px; }
+.ef-slots .ef-chip{ min-height: 56px; }

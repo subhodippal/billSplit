@@ -82,6 +82,8 @@ create table if not exists billsplit.entries (
   updated_at    timestamptz not null default now(),
   updated_by    text
 );
+-- Category of an entry (Food, Hotel…), or 'transfer' for money one person sent to another.
+alter table billsplit.entries add column if not exists category text not null default '';
 create index if not exists entries_split_idx on billsplit.entries(split_id);
 
 grant select, insert, update, delete on all tables in schema billsplit to authenticated, service_role;

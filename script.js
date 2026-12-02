@@ -35,7 +35,32 @@ function save(key, value){
 // Cloud mode (Supabase configured): accounts + shared, live splits.
 // Otherwise: offline mode, everything lives in this browser.
 const CLOUD = !!(window.Cloud && Cloud.enabled);
-const IS_PWA = Store.isPWA;   // installed app: full offline copy in IndexedDB
+// Offline-first everywhere (browser tab and installed app): once you've logged in, the login, every
+// split and every change are kept on this device. Changes made offline are queued and sync later.
+const IS_PWA = true;
+
+/* ---------------- CATEGORIES ---------------- */
+const CATEGORIES = [   // shown as a 3 x 5 grid
+  { id: 'Train', icon: '🚆' }, { id: 'Bus', icon: '🚌' }, { id: 'Flight', icon: '✈️' }, { id: 'Car', icon: '🚗' }, { id: 'Petrol', icon: '⛽' },
+  { id: 'Local transport', icon: '🛺' }, { id: 'Hotel', icon: '🏨' }, { id: 'Food', icon: '🍽️' }, { id: 'Snacks', icon: '🍿' }, { id: 'Liquor', icon: '🍺' },
+  { id: 'Cigarette', icon: '🚬' }, { id: 'Activities/Tickets', icon: '🎟️' }, { id: 'Shopping', icon: '🛍️' }, { id: 'Medicine', icon: '💊' }, { id: 'Other', icon: '📦' }
+];
+// Time of day. A slot is saved as its fixed time below; any other time counts as an exact time.
+const SLOTS = [
+  { name: 'Morning', time: '09:01' }, { name: 'Afternoon', time: '14:01' },
+  { name: 'Evening', time: '18:31' }, { name: 'Night', time: '21:31' }
+];
+function slotOf(time) {   // 'HH:MM' -> the slot it falls in
+  const h = parseInt(String(time).slice(0, 2), 10);
+  if (isNaN(h)) return null;
+  return h >= 5 && h < 12 ? SLOTS[0] : h >= 12 && h < 17 ? SLOTS[1] : h >= 17 && h < 21 ? SLOTS[2] : SLOTS[3];
+}
+function isSlotTime(time) { return SLOTS.some(s => s.time === String(time).slice(0, 5)); }
+// "Sent money": one person paid another outside the expenses (stored as an entry with this category,
+// paidBy = sender, splitAmong = [receiver]). It never counts as spending; it only moves the balances.
+const TRANSFER = 'transfer';
+function isTransfer(e){ return e.category === TRANSFER; }
+function catIcon(id){ const c = CATEGORIES.find(x => x.id === id); return c ? c.icon : ''; }
 const GUEST_NAME = 'Me';      // who "you" are before logging in; swapped for your name on sync
 
 let user = CLOUD ? null : load(USER_KEY, null);    // {name, email, id?}
@@ -454,7 +479,7 @@ function renderSplitList(keepScroll){
   } else {
     box.innerHTML = list.map(s => {
       const entries = liveEntries(s);
-      const spent = entries.filter(e => e.sign < 0).reduce((t, e) => t + e.amount, 0);
+      const spent = entries.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
       const fav = isFavourite(s.id);
       const leaving = !localMode() && s.role !== 'owner';
       return `<a class="split-card ${fav ? 'is-fav' : ''}" href="#/split/${encodeURIComponent(s.id)}">
@@ -825,6 +850,11 @@ async function removeMember(s, name){
     alert(`${name} paid for ${paid} entr${paid === 1 ? 'y' : 'ies'}. Change "Paid by" on those first, or use "Change name" to merge them into someone else.`);
     return;
   }
+  const receivedFrom = entries.filter(e => isTransfer(e) && e.splitAmong.includes(name)).length;
+  if(receivedFrom){
+    alert(`${name} received money in ${receivedFrom} “Sent money” entr${receivedFrom === 1 ? 'y' : 'ies'}. Delete or change those first, or use "Change name" to merge them into someone else.`);
+    return;
+  }
   const inSplits = entries.filter(e => e.splitAmong.includes(name)).length;
   const ok = await confirmDialog({
     icon: '🗑️',
@@ -869,7 +899,7 @@ function filteredEntries(s, all){
     (!fPaidBy.size || fPaidBy.has(e.paidBy)) &&
     (!fPayVia.size || fPayVia.has(e.payVia || '')) &&
     (fShow === 'all' || (fShow === 'everyone') === s.members.every(m => e.splitAmong.includes(m))) &&
-    (!q || [e.purpose, e.note, e.paidBy, e.payVia, String(e.amount)].some(v => (v || '').toLowerCase().includes(q))));
+    (!q || [e.purpose, e.note, e.paidBy, e.payVia, e.category, String(e.amount)].some(v => (v || '').toLowerCase().includes(q))));
   // `all` is in Sl No. order; sorts are stable, so ties keep it.
   const cmp = {
     sl: (a, b) => slNo.get(a.id) - slNo.get(b.id),
@@ -957,10 +987,11 @@ function renderEntries(){
     ? `${entries.length ? `Showing ${entries.length} of ${all.length}` : 'No entries match'} · <button type="button" class="btn-link-text" data-clear-filter>Clear</button>`
     : '';
   // Small total under "Entries" — of what's shown, so it follows search / filters.
-  const spent = entries.filter(e => e.sign < 0).reduce((t, e) => t + e.amount, 0);
+  const spent = entries.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const recv = entries.filter(e => e.sign > 0).reduce((t, e) => t + e.amount, 0);
+  const sentTotal = entries.filter(isTransfer).reduce((t, e) => t + e.amount, 0);
   $('entriesTotal').innerHTML = entries.length
-    ? `Total <b>${c}${formatNum(spent)}</b>${recv ? ` · received <b>${c}${formatNum(recv)}</b>` : ''}${filtering ? ' <span class="muted">(filtered)</span>' : ''}`
+    ? `Total <b>${c}${formatNum(spent)}</b>${recv ? ` · received <b>${c}${formatNum(recv)}</b>` : ''}${sentTotal ? ` · sent between people <b>${c}${formatNum(sentTotal)}</b>` : ''}${filtering ? ' <span class="muted">(filtered)</span>' : ''}`
     : '';
   $('entryEmpty').style.display = all.length ? 'none' : 'block';
   $('entryTable').style.display = entries.length ? '' : 'none';
@@ -971,27 +1002,32 @@ function renderEntries(){
   renderSelectionBar();
 
   body.innerHTML = entries.map(e => {
-    const excluded = s.members.filter(m => !e.splitAmong.includes(m));
-    const everyone = excluded.length === 0;
-    const signCls = e.sign < 0 ? 'minus' : 'plus';
-    const [d, t] = formatDateTime(e.datetime);
+    const xfer = isTransfer(e);
+    const excluded = xfer ? [] : s.members.filter(m => !e.splitAmong.includes(m));
+    const everyone = !xfer && excluded.length === 0;
+    const signCls = xfer ? 'transfer' : (e.sign < 0 ? 'minus' : 'plus');
+    const icon = xfer ? '💸' : catIcon(e.category);
+    const iconHtml = icon ? `<span class="cat-emoji in-row" title="${escapeHtml(xfer ? 'Sent money' : e.category)}">${icon}</span>` : '';
+    const to = xfer ? (e.splitAmong[0] || '') : '';
+    const [d] = formatDateTime(e.datetime);
+    const t = (slotOf((e.datetime || '').slice(11)) || { name: '' }).name;   // the list shows the time of day
     const onBehalf = e.addedBy && e.addedBy !== e.paidBy;
     const picked = selectedEntries.has(e.id);
     return `<tr class="row-${signCls}${picked ? ' picked' : ''}" data-id="${e.id}">
       <td class="c-check" data-stop><span class="sl-no">${slNo.get(e.id)}</span><label class="ent-check"><input type="checkbox" data-pick="${e.id}" ${picked ? 'checked' : ''} aria-label="Select ${escapeHtml(e.purpose)}"></label></td>
       <td class="cell-date c-date" data-label="Date">${d}<small>${t}</small></td>
-      <td class="num c-amount" data-label="Amount"><span class="amt ${signCls}">${e.sign < 0 ? '−' : '+'}${c}${formatNum(e.amount)}</span></td>
-      <td class="c-purpose" data-label="Purpose"><span class="purpose-wrap">${personAvatar(e.paidBy)}<span class="purpose-text" title="${escapeHtml(e.purpose)}">${escapeHtml(e.purpose)}</span></span></td>
+      <td class="num c-amount" data-label="Amount"><span class="amt ${signCls}">${xfer ? '' : (e.sign < 0 ? '−' : '+')}${c}${formatNum(e.amount)}</span></td>
+      <td class="c-purpose" data-label="Purpose"><span class="purpose-wrap">${personAvatar(e.paidBy)}<span class="purpose-text" title="${escapeHtml(e.purpose)}">${iconHtml}${escapeHtml(e.purpose)}</span></span></td>
       <td class="c-via ${e.payVia ? '' : 'c-empty'}" data-label="Via">${escapeHtml(e.payVia || '—')}</td>
       <td class="c-by" data-label="Paid by">${escapeHtml(e.paidBy)}${onBehalf ? `<span class="sub">added by ${escapeHtml(e.addedBy)}</span>` : ''}</td>
       <td class="cell-note c-note ${e.note ? '' : 'c-empty'}" data-label="Note">${escapeHtml(e.note || '—')}</td>
-      <td class="c-split" data-label="Split">${everyone ? '<span class="split-all">Everyone</span>' : `${e.splitAmong.length} of ${s.members.length}`}
-        ${everyone ? '' : `<span class="excl-note">excl. <span class="excl-names">${excluded.map(escapeHtml).join(', ')}</span></span>`}</td>
+      <td class="c-split" data-label="Split">${xfer ? `→ ${escapeHtml(to)}` : everyone ? '<span class="split-all">Everyone</span>' : `${e.splitAmong.length} of ${s.members.length}`}
+        ${everyone || xfer ? '' : `<span class="excl-note">excl. <span class="excl-names">${excluded.map(escapeHtml).join(', ')}</span></span>`}</td>
       <td class="c-m m-sl">${slNo.get(e.id)}</td>
       <td class="c-m m-avatar">${personAvatar(e.paidBy)}</td>
       <td class="c-m m-name">${escapeHtml(e.paidBy)}</td>
-      <td class="c-m m-purpose">${escapeHtml(e.purpose)}</td>
-      <td class="c-m m-split${everyone ? ' all' : ''}">${everyone ? 'All'
+      <td class="c-m m-purpose">${iconHtml}${escapeHtml(e.purpose)}</td>
+      <td class="c-m m-split${everyone ? ' all' : ''}">${xfer ? `→ ${escapeHtml(to)}` : everyone ? 'All'
         : excluded.length < e.splitAmong.length ? `Exc ${excluded.length}` : `Inc ${e.splitAmong.length}`}</td>
     </tr>`;
   }).join('');
@@ -1007,7 +1043,7 @@ function renderSelectionBar(){
   $('selectBar').hidden = !picked.length;
   if(!picked.length) return;
   const c = escapeHtml(s.currency);
-  const spent = picked.filter(e => e.sign < 0).reduce((t, e) => t + e.amount, 0);
+  const spent = picked.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const recv = picked.filter(e => e.sign > 0).reduce((t, e) => t + e.amount, 0);
   const parts = [];
   if(spent) parts.push(`<b class="amt minus">−${c}${formatNum(spent)}</b>`);
@@ -1034,7 +1070,7 @@ function shortWhen(local){
   if(!local || isNaN(d)) return '';
   const opts = { day: '2-digit', month: 'short' };
   if(d.getFullYear() !== new Date().getFullYear()) opts.year = 'numeric';
-  return `${d.toLocaleDateString('en-IN', opts)} · ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
+  return `${d.toLocaleDateString('en-IN', opts)} · ${formatDateTime(local)[1]}`;
 }
 
 $('entryBody').addEventListener('click', (e) => {
@@ -1052,12 +1088,13 @@ function openEntryView(id){
   if(!en) return;
   viewingEntryId = id;
   const c = escapeHtml(s.currency);
-  const signCls = en.sign < 0 ? 'minus' : 'plus';
+  const xfer = isTransfer(en);
+  const signCls = xfer ? 'transfer' : (en.sign < 0 ? 'minus' : 'plus');
   const excluded = s.members.filter(m => !en.splitAmong.includes(m));
   const row = (label, html) => `<div class="ev-row"><span class="ev-label">${label}</span><span class="ev-value">${html}</span></div>`;
   // Everyone, or the full picture: who's in and who's left out.
   const names = list => list.map(escapeHtml).join(', ');
-  const splitRow = !excluded.length
+  const splitRow = xfer ? row('Sent to', escapeHtml(en.splitAmong[0] || '—')) : !excluded.length
     ? row('Split with', `<span class="split-all">Everyone (${s.members.length})</span>`)
     : row(`Included (${en.splitAmong.length} of ${s.members.length})`, names(en.splitAmong)) +
       row(`Excluded (${excluded.length})`, `<span class="excl-names">${names(excluded)}</span>`);
@@ -1065,9 +1102,10 @@ function openEntryView(id){
     <div class="ev-top">
       ${personAvatar(en.paidBy)}
       <div class="ev-purpose">${escapeHtml(en.purpose)}</div>
-      <div class="ev-amount amt ${signCls}">${en.sign < 0 ? '−' : '+'}${c}${formatNum(en.amount)}</div>
+      <div class="ev-amount amt ${signCls}">${xfer ? '' : (en.sign < 0 ? '−' : '+')}${c}${formatNum(en.amount)}</div>
     </div>
-    ${row(en.sign < 0 ? 'Paid by' : 'Received by', escapeHtml(en.paidBy))}
+    ${xfer ? row('Type', '💸 Sent money') : en.category ? row('Category', `${catIcon(en.category)} ${escapeHtml(en.category)}`) : ''}
+    ${row(xfer ? 'Sent by' : en.sign < 0 ? 'Paid by' : 'Received by', escapeHtml(en.paidBy))}
     ${en.payVia ? row('Via', escapeHtml(en.payVia)) : ''}
     ${row('When', escapeHtml(shortWhen(en.datetime) || '—'))}
     ${splitRow}
@@ -1109,14 +1147,23 @@ function openEntrySheet(entryId){
   $('eDeleteBtn').style.display = en ? '' : 'none';
 
   [$('eDay').value, $('eTime').value] = (en ? en.datetime : nowLocal()).split('T');
+  const exact = !!en && !isSlotTime($('eTime').value);
+  if (!en) $('eTime').value = slotOf($('eTime').value).time;   // new entries start on the current slot
+  showExact(exact);
   $('eCur').textContent = s.currency;
+  markSlot();
   $('eAmount').value = en ? en.amount : '';
   setSign(en ? en.sign : -1);
-  $('ePurpose').value = en ? en.purpose : '';
+  $('ePurpose').value = en && !isTransfer(en) ? en.purpose : '';
   $('eNote').value = en ? (en.note || '') : '';
+  fillCategory(en && !isTransfer(en) ? en.category : '');
 
   // Paid by defaults to the logged-in user (who may be new to a shared split)
   fillPaidBy(en ? en.paidBy : me());
+  extraTo = [];
+  $('eToNew').value = '';
+  fillTo(en && isTransfer(en) ? en.splitAmong[0] : '');
+  setEntryMode(en && isTransfer(en) ? 'transfer' : 'expense');
   dropOldDefaultPayMode(s);
   fillPayVia(en ? en.payVia : (lastPayVia(s) || s.payModes[0]));
   renderSplitPills(en ? en.splitAmong : s.members.concat(hasName(s.members, me()) ? [] : [me()]));
@@ -1141,6 +1188,89 @@ function setSign(sign){
   $('eAmount').parentElement.className = 'amount-field ' + (minus ? 'minus' : 'plus');
 }
 $('eSign').onclick = () => setSign(-entrySign);
+
+/* --- time of day: 4 slots + 🕐 for an exact time --- */
+let exactOpen = false;
+function showExact(on) {
+  exactOpen = on;
+  $('eExactWrap').style.display = on ? '' : 'none';
+  $('eExactBtn').classList.toggle('on', on);
+  $('eExactBtn').setAttribute('aria-pressed', on);
+}
+function markSlot() {
+  const slot = slotOf($('eTime').value);
+  document.querySelectorAll('#eSlots [data-slot]').forEach(b => b.classList.toggle('on', !!slot && b.dataset.slot === slot.time));
+}
+$('eSlots').addEventListener('click', e => {
+  const b = e.target.closest('[data-slot]');
+  if (b) { $('eTime').value = b.dataset.slot; showExact(false); markSlot(); }
+});
+$('eExactBtn').onclick = () => {
+  if (exactOpen) { $('eTime').value = (slotOf($('eTime').value) || SLOTS[0]).time; showExact(false); }   // back to the slot
+  else { showExact(true); $('eTime').focus(); }
+  markSlot();
+};
+$('eTime').addEventListener('input', markSlot);
+
+/* --- Expense vs Sent money --- */
+let entryMode = 'expense';
+function setEntryMode(mode){
+  entryMode = mode;
+  const xfer = mode === 'transfer';
+  document.querySelectorAll('#eMode [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  // style.display (not [hidden]): some of these have their own display rules.
+  const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+  show('eCatWrap', !xfer); show('ePurposeWrap', !xfer); show('eSplitWrap', !xfer);
+  show('eToWrap', xfer); show('eSign', !xfer); show('eSignHint', !xfer);
+  $('ePurpose').required = !xfer;
+  $('ePaidByLabel').textContent = xfer ? 'Sent by' : 'Paid by';
+  if(xfer) setSign(-1);
+}
+$('eMode').addEventListener('click', e => {
+  const b = e.target.closest('[data-mode]');
+  if(b){ setEntryMode(b.dataset.mode); if(b.dataset.mode === 'transfer') fillTo($('eTo').value); }
+});
+
+/* --- category chips: tap to pick, tap again to clear --- */
+function fillCategory(selected){
+  fillChips('eCategory', CATEGORIES.map(c => c.id), selected || '', id => `<span class="cat-emoji">${catIcon(id)}</span>${escapeHtml(id)}`);
+}
+$('eCategoryChips').addEventListener('click', e => {
+  const chip = e.target.closest('.ef-chip');
+  if(!chip) return;
+  const old = $('eCategory').value, next = chip.dataset.value === old ? '' : chip.dataset.value;
+  fillCategory(next);
+  // Fill in "Purpose" from the category unless the user typed their own.
+  const p = $('ePurpose').value.trim();
+  if(!p || p === old) $('ePurpose').value = next;
+});
+
+/* --- "Sent to" chips (everyone except the sender) --- */
+let extraTo = [];   // names typed in this sheet who aren't in the split yet (added on save)
+function fillTo(selected){
+  const s = cur(), from = $('ePaidBy').value;
+  const names = s.members.slice();
+  if(!hasName(names, me())) names.push(me());
+  extraTo.concat(selected ? [selected] : []).forEach(n => { if(!hasName(names, n)) names.push(n); });
+  const list = names.filter(n => n !== from);
+  fillChips('eTo', list, list.includes(selected) ? selected : '', n => `${personAvatar(n)}<span>${escapeHtml(n === me() ? `${n} (you)` : n)}</span>`);
+}
+function addNewTo(){
+  const name = cleanName($('eToNew').value);
+  if(!name) return;
+  const s = cur();
+  const existing = s.members.concat(extraTo).find(m => m.toLowerCase() === name.toLowerCase());
+  const pick = existing || name;
+  if(!existing) extraTo.push(name);
+  $('eToNew').value = '';
+  fillTo(pick);
+}
+$('eToNewBtn').onclick = addNewTo;
+$('eToNew').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addNewTo(); } });
+$('eToChips').addEventListener('click', e => {
+  const chip = e.target.closest('.ef-chip');
+  if(chip) fillTo(chip.dataset.value);
+});
 
 function fillPaidBy(selected){
   const s = cur();
@@ -1178,7 +1308,9 @@ function fillChips(id, values, selected, labelFn){
 
 $('ePaidByChips').addEventListener('click', e => {
   const chip = e.target.closest('.ef-chip');
-  if(chip) fillPaidBy(chip.dataset.value);
+  if(!chip) return;
+  fillPaidBy(chip.dataset.value);
+  fillTo($('eTo').value);   // the sender can't also be the receiver
 });
 // Pay via is optional: tapping the chosen method again clears it.
 $('ePayViaChips').addEventListener('click', e => {
@@ -1288,14 +1420,20 @@ $('entryForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const s = cur();
   const amount = parseFloat($('eAmount').value);
-  const purpose = $('ePurpose').value.trim();
+  const xfer = entryMode === 'transfer';
   const paidBy = $('ePaidBy').value;
   const payVia = $('ePayVia').value;
-  const splitAmong = getCheckedSplit();
+  if(xfer && !$('eTo').value && $('eToNew').value.trim()) addNewTo();
+  const to = $('eTo').value;
+  const purpose = xfer ? `Sent to ${to}` : $('ePurpose').value.trim();
+  const splitAmong = xfer ? [to] : getCheckedSplit();
+  const category = xfer ? TRANSFER : $('eCategory').value;
 
   if(!(amount > 0)){ toast('Enter an amount greater than 0'); $('eAmount').focus(); return; }
+  if(!paidBy){ toast(xfer ? 'Choose who sent the money' : 'Choose who paid'); return; }
+  if(xfer && !to){ toast('Choose who it was sent to'); return; }
+  if(xfer && to === paidBy){ toast('Sender and receiver must be different'); return; }
   if(!purpose){ toast('What was it for?'); $('ePurpose').focus(); return; }
-  if(!paidBy){ toast('Choose who paid'); return; }
   if(splitAmong.length === 0){ toast('Pick at least one person to share this with'); return; }
 
   // Anyone involved becomes a group member
@@ -1303,18 +1441,18 @@ $('entryForm').addEventListener('submit', async (e) => {
   btn.disabled = true;
   try{
     if(!await ensurePeople(s, [paidBy, ...splitAmong])) return;
-    await saveEntryFromForm(s, { paidBy, payVia, purpose, amount, splitAmong });
+    await saveEntryFromForm(s, { paidBy, payVia, purpose, amount, splitAmong, category });
   } finally {
     btn.disabled = false;
   }
 });
 
-async function saveEntryFromForm(s, { paidBy, payVia, purpose, amount, splitAmong }){
+async function saveEntryFromForm(s, { paidBy, payVia, purpose, amount, splitAmong, category }){
   const data = {
     datetime: $('eDay').value ? `${$('eDay').value}T${($('eTime').value || '00:00').slice(0, 5)}` : nowLocal(),
     amount: round2(amount),
-    sign: entrySign,
-    purpose, payVia, paidBy,
+    sign: entryMode === 'transfer' ? -1 : entrySign,
+    purpose, payVia, paidBy, category: category || '',
     location: '',   // entries don't keep a location (the split has one)
     geo: null,
     note: $('eNote').value.trim(),
@@ -1344,13 +1482,15 @@ function lastPayVia(s){ const l = lastEntry(s); return l && l.payVia; }
 function computeBalances(s){
   const entries = liveEntries(s);
   const people = dedupe(s.members.concat(...entries.map(e => [e.paidBy, ...e.splitAmong])));
-  const paid = {}, share = {};
-  people.forEach(p => { paid[p] = 0; share[p] = 0; });
+  const paid = {}, share = {}, sent = {}, got = {};
+  people.forEach(p => { paid[p] = 0; share[p] = 0; sent[p] = 0; got[p] = 0; });
 
   // An expense (−): payer put money in, each sharer owes a slice.
   // A receipt (+): receiver holds group money, each sharer is owed a slice back.
+  // Sent money: the sender already paid the receiver, so the sender owes less and the receiver is owed less.
   entries.forEach(e => {
     if(!e.splitAmong.length) return;
+    if(isTransfer(e)){ sent[e.paidBy] += e.amount; got[e.splitAmong[0]] += e.amount; return; }
     const signed = -e.sign * e.amount;
     paid[e.paidBy] += signed;
     const per = signed / e.splitAmong.length;
@@ -1358,7 +1498,7 @@ function computeBalances(s){
   });
 
   const balance = {};
-  people.forEach(p => { balance[p] = round2(paid[p] - share[p]); });
+  people.forEach(p => { balance[p] = round2(paid[p] - share[p] + sent[p] - got[p]); });
 
   const creditors = people.filter(p => balance[p] > 0.005).map(p => ({ name: p, amt: balance[p] })).sort((a, b) => b.amt - a.amt);
   const debtors = people.filter(p => balance[p] < -0.005).map(p => ({ name: p, amt: -balance[p] })).sort((a, b) => b.amt - a.amt);
@@ -1374,16 +1514,34 @@ function computeBalances(s){
     if(c.amt <= 0.005) ci++;
     if(d.amt <= 0.005) di++;
   }
-  return { people, paid, share, balance, transactions };
+  return { people, paid, share, sent, got, balance, transactions };
 }
 
 function renderSettlement(){
   const s = cur();
   const c = escapeHtml(s.currency);
   const entries = liveEntries(s);
-  const spent = entries.filter(e => e.sign < 0).reduce((t, e) => t + e.amount, 0);
+  const spent = entries.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const recv = entries.filter(e => e.sign > 0).reduce((t, e) => t + e.amount, 0);
+  const transfers = entries.filter(isTransfer);
   const { people, share, balance, transactions } = computeBalances(s);
+
+  // Spending by category (expenses only), biggest first.
+  const byCat = {};
+  entries.filter(e => e.sign < 0 && !isTransfer(e)).forEach(e => {
+    const k = e.category || 'Uncategorised';
+    byCat[k] = (byCat[k] || 0) + e.amount;
+  });
+  const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+  $('catSection').hidden = !(cats.length && cats.some(([k]) => k !== 'Uncategorised'));
+  $('catList').innerHTML = cats.map(([k, amt]) => `<div class="person-row cat-row">
+      <div class="person-left"><span class="person-name"><span class="cat-emoji in-row">${catIcon(k) || '❔'}</span>${escapeHtml(k)}</span></div>
+      <div class="person-bal"><b>${c}${formatNum(amt)}</b></div></div>`).join('');
+
+  $('paidSection').hidden = !transfers.length;
+  $('paidList').innerHTML = transfers.map(t => `<div class="settle-row">
+      <strong>${escapeHtml(t.paidBy)}</strong><span class="arrow">→</span><strong>${escapeHtml(t.splitAmong[0] || '')}</strong>
+      <span class="amt">${c}${formatNum(t.amount)}</span></div>`).join('');
 
   $('statGrid').innerHTML = `
     <div class="stat-box"><div class="stat-label">Total spent</div><div class="stat-value">${c}${formatNum(spent)}</div></div>
@@ -1415,10 +1573,14 @@ function renderSettlement(){
 }
 
 function personSummary(entries, p, c){
-  const out = entries.filter(e => e.paidBy === p && e.sign < 0).reduce((t, e) => t + e.amount, 0);
+  const out = entries.filter(e => e.paidBy === p && e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const got = entries.filter(e => e.paidBy === p && e.sign > 0).reduce((t, e) => t + e.amount, 0);
+  const sent = entries.filter(e => isTransfer(e) && e.paidBy === p).reduce((t, e) => t + e.amount, 0);
+  const back = entries.filter(e => isTransfer(e) && e.splitAmong[0] === p).reduce((t, e) => t + e.amount, 0);
   const parts = [`paid ${c}${formatNum(out)}`];
   if(got) parts.push(`received ${c}${formatNum(got)}`);
+  if(sent) parts.push(`sent ${c}${formatNum(sent)}`);
+  if(back) parts.push(`got ${c}${formatNum(back)}`);
   return parts.join(' · ');
 }
 
@@ -1660,7 +1822,7 @@ function formatDateTime(local){
   if(isNaN(d)) return [escapeHtml(local), ''];
   return [
     d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
-    d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+    isSlotTime(local.slice(11)) ? slotOf(local.slice(11)).name : d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
   ];
 }
 function formatDay(ts){ return ts ? new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }

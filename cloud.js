@@ -43,6 +43,7 @@
       location: r.location || '',
       geo: geoOf(r),
       note: r.note || '',
+      category: r.category || '',
       splitAmong: r.split_among || [],
       addedBy: r.added_by,
       createdAt: ts(r.created_at),
@@ -67,8 +68,20 @@
       note: en.note || '',
       split_among: en.splitAmong,
       added_by: en.addedBy,
-      updated_by: en.updatedBy
+      updated_by: en.updatedBy,
+      ...(categoryColumn ? { category: en.category || '' } : {})
     };
+  }
+  // Until the `category` column exists in the database (see supabase/schema.sql) entries are saved
+  // without it. Balances stay correct; categories just aren't kept on the server copy.
+  let categoryColumn = true;
+  async function writeEntries(build){
+    try{ return check(await build()); }
+    catch(err){
+      if(!categoryColumn || !/category/i.test(err.message)) throw err;
+      categoryColumn = false;
+      return check(await build());
+    }
   }
 
   // Columns of a split row that the app edits directly (people go through RPCs).
@@ -221,7 +234,7 @@
   Cloud.removePerson = async (s, name) => check(await sb.rpc('remove_person', { p_split: s.id, p_name: name }));
 
   /* ---------- entries ---------- */
-  Cloud.saveEntry = async (s, en) => check(await sb.from('entries').upsert(entryToRow(s.id, en)));
+  Cloud.saveEntry = async (s, en) => writeEntries(() => sb.from('entries').upsert(entryToRow(s.id, en)));
   Cloud.deleteEntry = async en => check(await sb.from('entries').delete().eq('id', en.id));
 
   /* ---------- sharing ---------- */
@@ -255,12 +268,12 @@
       created_by: Cloud.userId,
       created_by_name: local.createdBy
     }));
-    const rows = (local.entries || []).filter(e => !e.deleted).map(e => {
+    const build = () => (local.entries || []).filter(e => !e.deleted).map(e => {
       const row = entryToRow(id, e);
       row.id = crypto.randomUUID();
       return row;
     });
-    if(rows.length) check(await sb.from('entries').insert(rows));
+    if(build().length) await writeEntries(() => sb.from('entries').insert(build()));
     return Cloud.loadSplit(id);
   };
 

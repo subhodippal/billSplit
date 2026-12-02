@@ -48,10 +48,10 @@ function reportHtml(s){
   const c = escapeHtml(s.currency);
   const money = n => `${c}${formatNum(n)}`;
   const entries = sortedEntries(s);
-  const spent = entries.filter(e => e.sign < 0).reduce((t, e) => t + e.amount, 0);
+  const spent = entries.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const recv = entries.filter(e => e.sign > 0).reduce((t, e) => t + e.amount, 0);
-  const { people, share, balance, transactions } = computeBalances(s);
-  const paidOut = p => entries.filter(e => e.paidBy === p && e.sign < 0).reduce((t, e) => t + e.amount, 0);
+  const { people, share, sent, got, balance, transactions } = computeBalances(s);
+  const paidOut = p => entries.filter(e => e.paidBy === p && e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
 
   const meta = [
     s.location && `📍 ${escapeHtml(s.location)}`,
@@ -77,7 +77,7 @@ function reportHtml(s){
     const label = b > 0.005 ? `gets back ${money(b)}` : b < -0.005 ? `owes ${money(-b)}` : 'settled';
     const cls = b > 0.005 ? 'rp-pos' : b < -0.005 ? 'rp-neg' : '';
     return `<tr class="rp-break"><td>${escapeHtml(p)}</td><td class="rp-num">${money(paidOut(p))}</td>
-      <td class="rp-num">${money(share[p])}</td><td class="rp-num ${cls}">${label}</td></tr>`;
+      <td class="rp-num">${money(share[p])}</td><td class="rp-num">${sent[p] || got[p] ? `${sent[p] ? "sent " + money(sent[p]) : ""}${sent[p] && got[p] ? " · " : ""}${got[p] ? "got " + money(got[p]) : ""}` : "—"}</td><td class="rp-num ${cls}">${label}</td></tr>`;
   }).join('');
 
   const settle = transactions.length
@@ -98,7 +98,7 @@ function reportHtml(s){
     ${entries.length ? `<table class="rp-table"><thead><tr><th>Date</th><th>Purpose</th><th>Paid by</th><th>Split with</th><th class="rp-num">Amount</th></tr></thead>
       <tbody>${rows}</tbody></table>` : '<div class="rp-empty">No entries yet.</div>'}
     <h2 class="rp-break">Balances</h2>
-    <table class="rp-table"><thead><tr><th>Person</th><th class="rp-num">Paid</th><th class="rp-num">Share</th><th class="rp-num">Balance</th></tr></thead>
+    <table class="rp-table"><thead><tr><th>Person</th><th class="rp-num">Paid</th><th class="rp-num">Share</th><th class="rp-num">Sent money</th><th class="rp-num">Balance</th></tr></thead>
       <tbody>${balanceRows}</tbody></table>
     <h2 class="rp-break">Settle up</h2>
     ${settle}
@@ -110,10 +110,10 @@ function reportHtml(s){
 function reportText(s){
   const money = n => `${s.currency}${formatNum(n)}`;
   const entries = sortedEntries(s);
-  const spent = entries.filter(e => e.sign < 0).reduce((t, e) => t + e.amount, 0);
+  const spent = entries.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const recv = entries.filter(e => e.sign > 0).reduce((t, e) => t + e.amount, 0);
-  const { people, share, balance, transactions } = computeBalances(s);
-  const paidOut = p => entries.filter(e => e.paidBy === p && e.sign < 0).reduce((t, e) => t + e.amount, 0);
+  const { people, share, sent, got, balance, transactions } = computeBalances(s);
+  const paidOut = p => entries.filter(e => e.paidBy === p && e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const rule = '─'.repeat(28);
 
   const lines = [
@@ -142,7 +142,7 @@ function reportText(s){
   people.forEach(p => {
     const b = balance[p];
     const state = b > 0.005 ? `gets back ${money(b)}` : b < -0.005 ? `owes ${money(-b)}` : 'settled';
-    lines.push(`${p}: paid ${money(paidOut(p))} · share ${money(share[p])} · ${state}`);
+    lines.push(`${p}: paid ${money(paidOut(p))} · share ${money(share[p])}${sent[p] ? ` · sent ${money(sent[p])}` : ""}${got[p] ? ` · got ${money(got[p])}` : ""} · ${state}`);
   });
 
   lines.push('', rule, 'SETTLE UP', rule);

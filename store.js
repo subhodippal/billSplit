@@ -43,7 +43,7 @@
     del: key => run('readwrite', s => s.delete(key)).catch(() => {})
   };
 
-  const useIdb = IS_PWA && 'indexedDB' in window;
+  const useIdb = 'indexedDB' in window;   // browser tab and installed app both keep a full offline copy
   window.Store = Object.assign({ isPWA: IS_PWA, kind: useIdb ? 'indexeddb' : 'localstorage' }, useIdb ? Idb : Local);
 
   // First launch as an installed app: bring over anything the browser version saved.

@@ -240,6 +240,14 @@ if ("serviceWorker" in navigator) {
           <div class="result-grid" id="statGrid"></div>
           <div class="section-label">Who paid / owes what</div>
           <div id="shareList"></div>
+          <div id="catSection" hidden>
+            <div class="section-label">Spending by category</div>
+            <div id="catList"></div>
+          </div>
+          <div id="paidSection" hidden>
+            <div class="section-label">Already paid (counted below)</div>
+            <div id="paidList"></div>
+          </div>
           <div class="section-label">Settle up — minimum transactions</div>
           <div id="settleList"></div>
         </div>
@@ -338,6 +346,11 @@ if ("serviceWorker" in navigator) {
     </div>
     <div class="sheet-body">
       <div class="ef">
+        <!-- Expense, or money one person sent to another (counts toward the final settlement) -->
+        <div class="ef-mode" id="eMode" role="tablist">
+          <button type="button" class="on" data-mode="expense" role="tab">🧾 Expense</button>
+          <button type="button" data-mode="transfer" role="tab">💸 Sent money</button>
+        </div>
         <!-- Big amount bar: currency · tap − / + · amount -->
         <div class="ef-amount">
           <span class="ef-cur" id="eCur">₹</span>
@@ -347,17 +360,24 @@ if ("serviceWorker" in navigator) {
           </div>
         </div>
         <div class="hint ef-sign-hint" id="eSignHint">− for spend · + for received</div>
-        <div class="ef-two">
-          <div>
-            <label class="field-label req" for="eDay">Date</label>
-            <input type="date" id="eDay" required>
-          </div>
-          <div>
-            <label class="field-label req" for="eTime">Time</label>
-            <input type="time" id="eTime" required>
-          </div>
+        <div>
+          <label class="field-label req" for="eDay">Date</label>
+          <input type="date" id="eDay" required>
         </div>
         <div>
+          <label class="field-label">Time <span class="opt">pick a slot, or 🕐 for the exact time</span></label>
+          <div class="ef-grid ef-slots" id="eSlots" role="group" aria-label="Time of day">
+            <button type="button" class="ef-chip" data-slot="09:01"><span class="cat-emoji">🌅</span>Morning</button>
+            <button type="button" class="ef-chip" data-slot="14:01"><span class="cat-emoji">☀️</span>Afternoon</button>
+            <button type="button" class="ef-chip" data-slot="18:31"><span class="cat-emoji">🌇</span>Evening</button>
+            <button type="button" class="ef-chip" data-slot="21:31"><span class="cat-emoji">🌙</span>Night</button>
+            <button type="button" class="ef-chip" id="eExactBtn" aria-pressed="false" title="Set the exact time"><span class="cat-emoji">🕐</span>Exact</button>
+          </div>
+          <div id="eExactWrap" style="display:none; margin-top:10px;">
+            <input type="time" id="eTime" required aria-label="Exact time">
+          </div>
+        </div>
+        <div id="ePurposeWrap">
           <label class="field-label req" for="ePurpose">Purpose</label>
           <div class="ef-icon-input">
             <span class="ef-icon" aria-hidden="true">🧾</span>
@@ -365,21 +385,36 @@ if ("serviceWorker" in navigator) {
           </div>
           <datalist id="purposeList"></datalist>
         </div>
+        <div id="eCatWrap">
+          <label class="field-label">Category <span class="opt">optional</span></label>
+          <input type="hidden" id="eCategory">
+          <div class="ef-grid" id="eCategoryChips"></div>
+        </div>
         <div>
           <label class="field-label">Pay via <span class="opt">optional</span></label>
           <input type="hidden" id="ePayVia">
           <div class="ef-chips" id="ePayViaChips"></div>
         </div>
         <div>
-          <label class="field-label req">Paid by</label>
+          <label class="field-label req" id="ePaidByLabel">Paid by</label>
           <input type="hidden" id="ePaidBy">
           <div class="ef-chips" id="ePaidByChips"></div>
+        </div>
+        <div id="eToWrap" style="display:none">
+          <label class="field-label req">Sent to</label>
+          <input type="hidden" id="eTo">
+          <div class="ef-chips" id="eToChips"></div>
+          <div class="ef-newto">
+            <input type="text" id="eToNew" placeholder="Someone else? Type a name" maxlength="40" aria-label="New person's name">
+            <button type="button" class="btn-ghost" id="eToNewBtn">＋ Add</button>
+          </div>
+          <div class="hint" style="margin:6px 0 0;">Already-sent money is subtracted from what the sender owes in the final settlement.</div>
         </div>
         <div>
           <label class="field-label" for="eNote">Note <span class="opt">optional</span></label>
           <input type="text" id="eNote" placeholder="Any extra details…" maxlength="200">
         </div>
-        <div class="span-2">
+        <div class="span-2" id="eSplitWrap">
           <div class="split-label-row">
             <label class="field-label req" style="margin:0;">Split with <span id="eSplitCount"></span></label>
             <span>
