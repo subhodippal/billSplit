@@ -1,4 +1,4 @@
-const CACHE_NAME = "spliteasy-v78";
+const CACHE_NAME = "spliteasy-v101";
 
 const urlsToCache = [
     "./",

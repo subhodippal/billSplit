@@ -1339,3 +1339,257 @@ body.no-scroll{ overflow:hidden; }
   .entry-sortbar .sort-icon:not(#dayToggle){ display:none; }
 }
 @media (min-width: 761px){ .entry-sortbar .sort-icons{ display:flex; } }
+
+/* ---- phone card: fixed columns so icon / Cash-UPI / amount line up from card to card ---- */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){
+    grid-template-columns: auto auto minmax(0, 1fr) 26px 62px 92px;
+    grid-template-areas:
+      "check  avatar  name     slot  via     amount"
+      "check  avatar  purpose  purpose purpose split";
+    column-gap: 8px;
+  }
+  .entry-table td.m-name{ display:block !important; }
+  .entry-table td.m-slot{ grid-area: slot; justify-self: center; font-size: 15px; line-height: 1; }
+  .entry-table td.m-via{
+    grid-area: via; justify-self: center; max-width: 100%; box-sizing: border-box;
+    font-size: 11.5px; font-weight: 600; color: var(--ink-soft); text-align: center;
+    padding: 1px 7px; border-radius: 10px; background: rgba(27,36,32,0.07);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .entry-table td.m-via:empty{ background: none; padding: 0; }
+  #view-split .entry-table td.c-amount{ padding-left: 0; text-align: right; }
+}
+
+/* "Sent to <name>" line stands out in the list */
+.entry-table tr.row-transfer td.m-purpose,
+.entry-table tr.row-transfer .purpose-text{ color: #B7791F; font-weight: 700; font-style: normal; }
+.entry-table tr.row-transfer .to-chip{ color: #B7791F; }
+.entry-table tr.row-transfer .to-chip .p-avatar{ box-shadow: 0 0 0 1.5px #E8A93B !important; }
+
+/* ---- phone card, final: fixed columns; slot icon and Cash/UPI sit close together; long amounts shrink ---- */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){
+    grid-template-columns: auto auto minmax(0, 1fr) 22px 54px 92px;
+    column-gap: 6px;
+  }
+  .entry-table td.m-slot{ justify-self: center; }
+  .entry-table td.m-via{ justify-self: start; margin-left: -2px; width: 100%; }
+  .entry-table td.c-amount{ min-width: 0; overflow: hidden; white-space: nowrap; }
+  #view-split .entry-table td.c-amount .amt{ font-size: 14.5px; }
+  #view-split .entry-table td.c-amount .amt.amt-m{ font-size: 13px; }
+  #view-split .entry-table td.c-amount .amt.amt-s{ font-size: 11.5px; }
+  #view-split .entry-table td.c-amount .amt.amt-xs{ font-size: 10px; }
+}
+
+/* ---- phone card: purpose centred in its row, smaller Cash/UPI pill ---- */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){ grid-template-columns: auto auto minmax(0, 1fr) 22px 46px 92px; }
+  .entry-table td.m-purpose{ align-self: center; }
+  .entry-table td.m-split{ align-self: center; }
+  .entry-table td.m-via{
+    font-size: 10px; line-height: 1.5; padding: 0 4px; border-radius: 8px; letter-spacing: .01em;
+  }
+}
+
+/* ---- phone card v3 ----
+   [check]  [photo]  Name ........................ ₹ amount
+   [slot]            purpose ............ Cash | ALL        */
+.ck-slot{ display:none; }
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){
+    grid-template-columns: auto auto minmax(0, 1fr) 50px 44px;
+    grid-template-areas:
+      "check  avatar  name     amount  amount"
+      "check  avatar  purpose  via     split";
+    column-gap: 6px; row-gap: 9px;     /* a little air between the name line and the purpose line */
+  }
+  .entry-table td.c-check{ flex-direction: column; align-items: center; gap: 5px; }
+  .entry-table td.c-check .ck-slot{ display:block; font-size: 15px; line-height: 1; }
+  .entry-table td.m-via{ justify-self: end; width: auto; min-width: 0; margin-left: 0; }
+  .entry-table td.m-split{ justify-self: end; }
+  #view-split .entry-table td.c-amount{ justify-self: stretch; }
+}
+/* wider cards on phones: smaller side gutters around the entries list */
+@media (max-width: 600px){
+  .wrap:has(#view-split.active){ padding-left: 6px; padding-right: 6px; }
+  #view-split .ticket-inner{ padding-left: 10px; padding-right: 10px; }
+  #view-split .table-wrap{ --edge: 10px; }
+  #view-split .entries-sticky{ --pad: 10px; }
+  #view-split .people-card .ticket-inner{ padding-left: 12px; padding-right: 12px; }
+}
+
+/* ---- phone card v4: slot icon under the photo, smaller photo, tighter Cash|ALL, note marker ---- */
+@media (max-width: 760px){
+  .entry-table td.c-check .ck-slot{ display:none; }
+  .entry-table td.m-avatar{ flex-direction: column; align-items: center; gap: 4px; }
+  .entry-table td.m-avatar .ck-slot{ display:block; font-size: 14px; line-height: 1; }
+  #view-split .entry-table td.m-avatar .p-avatar{ width: 28px; height: 28px; font-size: 12px; }
+  .entry-table td.c-check{ padding-top: 5px; }
+  .entry-table tbody tr:not(.day-row){ grid-template-columns: auto auto minmax(0, 1fr) 40px 40px; }
+  .entry-table tbody tr:not(.day-row) td.m-via{ margin-right: -3px; }
+  .entry-table td.m-noteico{
+    position: absolute; top: 2px; right: 8px; font-size: 10px; line-height: 1; opacity: .75; pointer-events: none;
+  }
+}
+
+/* Cash/UPI pill sits right against the ALL / SENT badge: equal-width badges, almost no gap */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){ grid-template-columns: auto auto minmax(0, 1fr) 40px 38px; }
+  .entry-table td.m-split{ width: 38px; box-sizing: border-box; text-align: center; padding-left: 0; padding-right: 0; justify-self: end; }
+  .entry-table tbody tr:not(.day-row) td.m-via{ margin-right: -3px; }
+}
+
+/* time of day under the photo: icon with its name in tiny text */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){ grid-template-columns: auto 44px minmax(0, 1fr) 40px 38px; }
+  .entry-table td.m-avatar{ justify-self: center; width: 44px; }
+  .entry-table td.m-avatar .ck-slot{ display:flex; flex-direction: column; align-items: center; gap: 1px; }
+  .entry-table td.m-avatar .ck-slot:empty{ display:none; }
+  .ck-ico{ font-size: 13px; line-height: 1; }
+  .ck-name{ font-size: 8.5px; line-height: 1.1; color: var(--ink-soft); font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
+}
+
+/* ---- phone card v5 (final layout) ----
+   #1                 Name ........................ ₹ amount
+   [ ]      (photo)   purpose icon + text ........ [Cash]
+   ☀️ Afternoon                                    [ ALL ]            */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){
+    grid-template-columns: 64px 34px minmax(0, 1fr) 58px;
+    grid-template-areas:
+      "lead  avatar  name     amount"
+      "lead  avatar  purpose  via"
+      "lead  avatar  purpose  split";
+    column-gap: 8px; row-gap: 3px;
+  }
+  .entry-table td.c-check{
+    grid-area: lead; align-self: stretch; padding: 0; gap: 5px;
+    display:flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+  }
+  .entry-table td.c-check .sl-no{
+    display:block; font-family:'IBM Plex Mono',monospace; font-size: 9px; line-height: 1; color: var(--ink-soft); opacity: .75;
+  }
+  .entry-table td.c-check .sl-no::before{ content: "#"; }
+  .entry-table td.c-check .ck-slot{ display:inline-flex; align-items:center; gap: 3px; white-space: nowrap; }
+  .entry-table td.c-check .ck-slot:empty{ display:none; }
+  .entry-table td.m-sl{ display:none !important; }
+  .entry-table td.m-avatar{ grid-area: avatar; align-self: center; justify-self: center; width: auto; display:flex; padding: 0; }
+  .entry-table td.m-avatar .ck-slot{ display:none; }
+  #view-split .entry-table td.m-avatar .p-avatar{ width: 34px; height: 34px; font-size: 14px; }
+  .entry-table td.m-name{ align-self: end; }
+  #view-split .entry-table td.c-amount{ align-self: end; }
+  .entry-table td.m-purpose{ grid-area: purpose; align-self: center; margin-top: 4px; }
+  .entry-table tbody tr:not(.day-row) td.m-via{ grid-area: via; justify-self: stretch; width: auto; margin: 0; text-align: center; }
+  .entry-table tbody tr:not(.day-row) td.m-split{ grid-area: split; justify-self: stretch; width: auto; text-align: center; }
+}
+
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){ grid-template-columns: 64px 34px minmax(0, 1fr) 64px; }
+  #view-split .entry-table td.c-amount .amt, #view-split .entry-table td.c-amount .amt.amt-m,
+  #view-split .entry-table td.c-amount .amt.amt-s, #view-split .entry-table td.c-amount .amt.amt-xs{ font-size: var(--afs, 14.5px); }
+}
+
+/* ---- phone card v6: photo right next to the checkbox ----
+   #1                  Name ............... ₹ amount
+   [ ] (photo)         purpose ............ [Cash]
+   ☀️ Afternoon                            [ ALL ]       */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){
+    grid-template-columns: 22px 36px minmax(0, 1fr) 64px;
+    grid-template-areas:
+      "num    num     name     amount"
+      "check  avatar  purpose  via"
+      "slot   slot    purpose  split";
+    column-gap: 7px; row-gap: 4px; align-items: center;
+  }
+  .entry-table tbody tr:not(.day-row) td.c-check{ display: contents; }
+  .entry-table tbody tr:not(.day-row) td.c-check .sl-no{ grid-area: num; align-self: start; justify-self: start; }
+  .entry-table tbody tr:not(.day-row) td.c-check .ent-check{ grid-area: check; align-self: center; justify-self: start; }
+  .entry-table tbody tr:not(.day-row) td.c-check .ck-slot{ grid-area: slot; align-self: start; justify-self: start; }
+  .entry-table tbody tr:not(.day-row) td.m-avatar{ grid-area: avatar; align-self: center; justify-self: center; }
+  .entry-table tbody tr:not(.day-row) td.m-name{ align-self: center; }
+  #view-split .entry-table tbody tr:not(.day-row) td.c-amount{ align-self: center; }
+  .entry-table tbody tr:not(.day-row) td.m-purpose{ margin-top: 0; }
+}
+
+/* ---- phone card v7: photo higher (beside the number + checkbox), more air above the time of day ---- */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){
+    grid-template-areas:
+      "num    avatar  name     amount"
+      "check  avatar  purpose  via"
+      "slot   slot    purpose  split";
+  }
+  .entry-table tbody tr:not(.day-row) td.m-avatar{ align-self: start; margin-top: 2px; }
+  .entry-table tbody tr:not(.day-row) td.c-check .ck-slot{ margin-top: 8px; }
+}
+
+/* ---- phone card v8: compact Cash/UPI + ALL tags, more room between photo | name and time of day | purpose ---- */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){ column-gap: 13px; }
+  .entry-table tbody tr:not(.day-row) td.m-via,
+  .entry-table tbody tr:not(.day-row) td.m-split{
+    justify-self: end; width: auto; min-width: 0; margin: 0; text-align: center; white-space: nowrap;
+    border-radius: 6px; box-sizing: border-box;
+  }
+  .entry-table tbody tr:not(.day-row) td.m-via{
+    font-size: 9.5px; font-weight: 600; line-height: 1.35; padding: 1px 6px; letter-spacing: 0;
+    background: rgba(27,36,32,0.06); color: var(--ink-soft);
+  }
+  .entry-table tbody tr:not(.day-row) td.m-split{
+    font-size: 8px; line-height: 1.35; padding: 1px 5px; letter-spacing: .04em;
+  }
+  .entry-table tbody tr:not(.day-row) td.m-via:empty{ padding: 0; background: none; }
+}
+
+/* ---- styles supplied from the browser dev tools (avatar tab + time-of-day tab) ---- */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row) td.m-avatar{
+    align-self: start;
+    margin-top: 2px;
+    padding-inline: 7px;
+    padding-block: 10px;
+    border-bottom-left-radius: 10px;
+    border-bottom-right-radius: 10px;
+    background-color: #e8d2b4;
+    display: block;
+    overlay: auto;
+    position: absolute;
+    left: -7px;
+    top: -15px;
+    box-shadow: 0px 4px 8px -5px rgba(27, 36, 32, 0.6);
+  }
+}
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row) td.c-check .ck-slot{
+    margin-top: 8px;
+    padding-inline-end: 3px;
+    padding-block: 3px;
+    border-bottom-right-radius: 9px;
+    border-top-right-radius: 9px;
+    background: #e0e0d0;
+    position: absolute;
+    padding-inline-start: 18px;
+    left: -5px;
+    top: -6px;
+    box-shadow: 2px 2px 6px -4px rgba(27, 36, 32, 0.6);
+  }
+}
+
+/* note marker: a small badge on the profile image (only entries that have a note) */
+.av-note{ display:none; }
+@media (max-width: 760px){
+  .entry-table td.m-avatar .av-note{
+    display:flex; align-items:center; justify-content:center;
+    position: absolute; right: 1px; bottom: 5px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; font-size: 9.5px; line-height: 1; pointer-events: none;
+    box-shadow: 0 0 0 1.5px var(--card, #FBF8EF), 0 1px 3px rgba(27,36,32,0.3);
+  }
+}
+
+/* a bit more space between two cards (the avatar tab hangs above each card) */
+@media (max-width: 760px){
+  .entry-table tbody tr:not(.day-row){ margin-bottom: 20px; }
+  .entry-table tbody tr:not(.day-row):last-child{ margin-bottom: 0; }
+}

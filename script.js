@@ -3,29 +3,26 @@
    ========================================================= */
 
 /* ---------------- PWA INSTALL ---------------- */
-// The Install button is always visible until the app is installed. Where the browser offers a
-// one-tap install we use it; otherwise (iPhone, Firefox, prompt already used) we explain how.
+// The Install button is ALWAYS visible (also after you uninstall the app). Where the browser offers a
+// one-tap install we use it; otherwise (iPhone, Firefox, or Chrome's pause after an uninstall) we explain how.
 let deferredPrompt;
 const isInstalled = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-function showInstallBtn(){ $('installBtn').style.display = isInstalled() ? 'none' : 'inline-block'; }
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredPrompt = e;
-  showInstallBtn();
-});
-window.addEventListener('appinstalled', () => { deferredPrompt = null; $('installBtn').style.display = 'none'; });
-document.getElementById('installBtn').addEventListener('click', async () => {
+const installBtn = document.getElementById('installBtn');
+installBtn.style.display = 'inline-block';
+installBtn.textContent = isInstalled() ? '✓ Installed' : '⬇ Install';
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; toast('SplitEasy installed'); });
+installBtn.addEventListener('click', async () => {
+  if(isInstalled()){ toast('SplitEasy is already installed on this device'); return; }
   if(deferredPrompt){
     deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    if(outcome === 'accepted') $('installBtn').style.display = 'none';
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;   // each prompt can be used once; the button stays and explains next time
     return;
   }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  alert(ios ? 'To install SplitEasy on your iPhone/iPad:\n\n1. Tap the Share button in Safari\n2. Choose "Add to Home Screen"\n3. Tap Add' : 'To install SplitEasy:\n\nOpen your browser menu and choose "Install app" or "Add to Home screen".\n\nIf you do not see it, open this page in Chrome or Edge.');
+  alert(ios ? 'To install SplitEasy on your iPhone/iPad:\n\n1. Tap the Share button in Safari\n2. Choose "Add to Home Screen"\n3. Tap Add' : 'To install SplitEasy:\n\nOpen your browser menu (three dots) and choose "Install app" or "Add to Home screen".\n\nIf you do not see it, open this page in Chrome or Edge.');
 });
-showInstallBtn();
 
 /* ---------------- STORAGE ---------------- */
 const USER_KEY = 'se_user';
@@ -80,6 +77,8 @@ function catIcon(id){ const c = CATEGORIES.find(x => x.id === normCat(id)); retu
 function catName(e){ return isTransfer(e) ? 'Sent money' : normCat(e.category); }
 // Amounts carry no − sign. Only old "received" entries keep a + so they aren't mistaken for spending.
 function amtText(e, c){ return `${e.sign > 0 && !isTransfer(e) ? '+' : ''}${c}${formatNum(e.amount)}`; }
+// Bigger amounts get a smaller font so they always fit their fixed column on the phone card.
+function amtSize(txt){ const n = txt.length; return n <= 7 ? '' : ` style="--afs:${Math.max(7.5, Math.floor(640 / (0.62 * n)) / 10)}px"`; }
 function viaIcon(v){ return /cash/i.test(v) ? '💵' : /upi/i.test(v) ? '📲' : '💳'; }
 function toChip(name){ return `<span class="to-chip">${personAvatar(name)}<span>${escapeHtml(name)}</span></span>`; }
 const GUEST_NAME = 'Me';      // who "you" are before logging in; swapped for your name on sync
@@ -1099,15 +1098,15 @@ function renderEntries(){
     // The list shows the time of day (icon + name); the details popup has the exact time.
     const slot = slotOf((e.datetime || '').slice(11));
     const t = slot ? `<span class="slot-ico">${slot.icon}</span>${slot.name}` : '';
-    // Phone card, line 1: name · time-of-day icon · payment method (then the amount on the right)
-    const tags = (slot ? `<span class="mn-slot" title="${slot.name}">${slot.icon}</span>` : '') +
-      (e.payVia ? `<span class="mn-via">${escapeHtml(e.payVia)}</span>` : '');
+    // Phone card, line 1 is a fixed grid: name | time-of-day icon | Cash/UPI | amount (same columns on every card)
+    const slotIco = slot ? `<span class="ck-name">${slot.name}</span><span class="ck-ico">${slot.icon}</span>` : '';
+    const viaTxt = e.payVia ? escapeHtml(e.payVia) : '';
     const onBehalf = e.addedBy && e.addedBy !== e.paidBy;
     const picked = selectedEntries.has(e.id);
     return dayRow + `<tr class="row-${signCls}${picked ? ' picked' : ''}" data-id="${e.id}">
-      <td class="c-check" data-stop><span class="sl-no">${slNo.get(e.id)}</span><label class="ent-check"><input type="checkbox" data-pick="${e.id}" ${picked ? 'checked' : ''} aria-label="Select ${escapeHtml(e.purpose)}"></label></td>
+      <td class="c-check" data-stop><span class="sl-no">${slNo.get(e.id)}</span><label class="ent-check"><input type="checkbox" data-pick="${e.id}" ${picked ? 'checked' : ''} aria-label="Select ${escapeHtml(e.purpose)}"></label><span class="ck-slot">${slotIco}</span></td>
       <td class="cell-date c-date" data-label="Date">${d}<small>${t}</small></td>
-      <td class="num c-amount" data-label="Amount"><span class="amt ${signCls}">${amtText(e, c)}</span></td>
+      <td class="num c-amount" data-label="Amount"><span class="amt ${signCls}"${amtSize(amtText(e, c))}>${amtText(e, c)}</span></td>
       <td class="c-purpose" data-label="Purpose"><span class="purpose-wrap">${personAvatar(e.paidBy)}<span class="purpose-text" title="${escapeHtml(e.purpose)}">${iconHtml}${purposeHtml}</span></span></td>
       <td class="c-via ${e.payVia ? '' : 'c-empty'}" data-label="Via">${e.payVia ? `<span class="via-ico">${viaIcon(e.payVia)}</span>${escapeHtml(e.payVia)}` : '—'}</td>
       <td class="c-by" data-label="Paid by">${escapeHtml(e.paidBy)}${onBehalf ? `<span class="sub">added by ${escapeHtml(e.addedBy)}</span>` : ''}</td>
@@ -1115,8 +1114,9 @@ function renderEntries(){
       <td class="c-split" data-label="Split">${xfer ? `→ ${toChip(to)}` : everyone ? '<span class="split-all">Everyone</span>' : `${e.splitAmong.length} of ${s.members.length}`}
         ${everyone || xfer ? '' : `<span class="excl-note">excl. <span class="excl-names">${excluded.map(escapeHtml).join(', ')}</span></span>`}</td>
       <td class="c-m m-sl">${slNo.get(e.id)}</td>
-      <td class="c-m m-avatar">${personAvatar(e.paidBy)}</td>
-      <td class="c-m m-name"><span class="mn-name">${escapeHtml(e.paidBy)}</span>${tags}</td>
+      <td class="c-m m-avatar">${personAvatar(e.paidBy)}${e.note ? `<span class="av-note" title="${escapeHtml(e.note)}">📝</span>` : ''}</td>
+      <td class="c-m m-name">${escapeHtml(e.paidBy)}</td>
+      <td class="c-m m-via">${viaTxt}</td>
       <td class="c-m m-purpose">${iconHtml}${purposeHtml}</td>
       <td class="c-m m-split${everyone || xfer ? ' all' : ''}">${xfer ? 'Sent' : everyone ? 'All'
         : excluded.length < e.splitAmong.length ? `Exc ${excluded.length}` : `Inc ${e.splitAmong.length}`}</td>
@@ -1686,6 +1686,7 @@ function renderSettlement(){
   const c = escapeHtml(s.currency);
   const entries = settleScope ? liveEntries(s).filter(e => settleScope.has(e.id)) : liveEntries(s);
   $('settleTitle').textContent = settleScope ? `Settle up · ${entries.length} selected` : 'Settle up';
+  $('exportBtn').textContent = settleScope ? '⬇ Export selected' : '⬇ Export';
   const spent = entries.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const recv = entries.filter(e => e.sign > 0).reduce((t, e) => t + e.amount, 0);
   const transfers = entries.filter(isTransfer);

@@ -23,6 +23,19 @@ function loadLib(name){
 /* ================= EXPORT ================= */
 $('exportBtn').onclick = () => openSheet('exportSheet');
 
+// What gets exported: the whole split, or only the entries you ticked when you opened Settle up.
+function exportSource(){
+  const s = cur();
+  if(!settleScope) return s;
+  const entries = s.entries.filter(e => settleScope.has(e.id));
+  const involved = dedupe(entries.flatMap(e => [e.paidBy, ...e.splitAmong]));
+  return Object.assign({}, s, {
+    name: `${s.name} (${entries.length} selected)`,
+    entries,
+    members: s.members.filter(m => involved.includes(m))
+  });
+}
+
 document.querySelector('#exportSheet .export-options').addEventListener('click', async e => {
   const opt = e.target.closest('[data-export]');
   if(!opt || opt.disabled) return;
@@ -31,9 +44,10 @@ document.querySelector('#exportSheet .export-options').addEventListener('click',
   document.querySelectorAll('.export-opt').forEach(b => b.disabled = true);
   label.textContent = 'Preparing…';
   try{
-    if(kind === 'pdf') await exportPdf(cur());
-    else if(kind === 'txt') await exportText(cur());
-    else await exportImage(cur());
+    const src = exportSource();
+    if(kind === 'pdf') await exportPdf(src);
+    else if(kind === 'txt') await exportText(src);
+    else await exportImage(src);
     closeSheet('exportSheet');
   } catch(err){
     toast('Export failed: ' + err.message);
