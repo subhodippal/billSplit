@@ -53,7 +53,7 @@ if ("serviceWorker" in navigator) {
       <span class="brand-name">SplitEasy</span>
     </a>
     <div class="topbar-actions">
-      <button id="installBtn" class="btn-ghost-light btn-small" style="display:none;">Install</button>
+      <button id="installBtn" class="btn-ghost-light btn-small" title="Install SplitEasy on this device">⬇ Install</button>
       <div id="authArea"></div>
     </div>
   </div>
@@ -147,6 +147,17 @@ if ("serviceWorker" in navigator) {
       <div class="split-hero-meta" id="detailMeta"></div>
     </div>
 
+    <!-- Note: anything the group should remember -->
+    <section class="ticket no-notch note-card">
+      <div class="ticket-inner">
+        <div class="step-head" style="margin-bottom:8px;">
+          <span class="step-title">Note</span>
+        </div>
+        <div class="note-view" id="noteView"></div>
+        <div class="note-foot"><button type="button" class="note-edit" id="noteEditBtn" title="Edit note" aria-label="Edit note">✎</button></div>
+      </div>
+    </section>
+
     <!-- Members -->
     <section class="ticket no-notch people-card">
       <div class="ticket-inner">
@@ -192,9 +203,12 @@ if ("serviceWorker" in navigator) {
           <!-- tap an icon to sort by it, again to flip ▲ / ▼ -->
           <div class="sort-icons" role="group" aria-label="Sort entries">
             <button type="button" class="sort-icon" data-sort="sl" title="Sort by Sl No." aria-label="Sort by Sl No."><span class="sort-glyph is-text">#</span></button>
-            <button type="button" class="sort-icon" data-sort="name" title="Sort by name (paid by)" aria-label="Sort by name"><span class="sort-glyph">🧑</span></button>
             <button type="button" class="sort-icon" data-sort="time" title="Sort by date &amp; time" aria-label="Sort by time"><span class="sort-glyph">🕒</span></button>
+            <button type="button" class="sort-icon" data-sort="cat" title="Sort by category" aria-label="Sort by category"><span class="sort-glyph">🏷️</span></button>
+            <button type="button" class="sort-icon" data-sort="name" title="Sort by person" aria-label="Sort by person"><span class="sort-glyph">🧑</span></button>
+            <button type="button" class="sort-icon" data-sort="via" title="Sort by payment method" aria-label="Sort by payment method"><span class="sort-glyph">💳</span></button>
             <button type="button" class="sort-icon" data-sort="amount" title="Sort by amount" aria-label="Sort by amount"><span class="sort-glyph is-text" id="sortCurrency">₹</span></button>
+            <button type="button" class="sort-icon" id="dayToggle" aria-pressed="false" title="Show only each day's total" aria-label="Show only each day's total"><span class="sort-glyph">🗓️</span></button>
           </div>
         </div>
         <div class="entry-filter-note" id="entryFilterNote" hidden></div>
@@ -208,8 +222,8 @@ if ("serviceWorker" in navigator) {
                 <th class="c-check"><button type="button" class="th-sort" data-sort="sl">#</button></th>
                 <th><button type="button" class="th-sort" data-sort="time">Date &amp; time</button></th>
                 <th class="num"><button type="button" class="th-sort" data-sort="amount">Amount</button></th>
-                <th>Purpose</th>
-                <th>Pay via</th>
+                <th><button type="button" class="th-sort" data-sort="cat" title="Sort by category">Purpose</button></th>
+                <th><button type="button" class="th-sort" data-sort="via">Pay via</button></th>
                 <th><button type="button" class="th-sort" data-sort="name">Paid by</button></th>
                 <th>Note</th>
                 <th>Split with</th>
@@ -224,37 +238,19 @@ if ("serviceWorker" in navigator) {
           <div class="select-summary" id="selectSummary"></div>
           <button type="button" class="btn-link-text" id="selectAllBtn">Select all</button>
           <button type="button" class="btn-link-text" id="selectClearBtn">Clear</button>
+          <button type="button" class="btn-primary btn-small" id="selectEditBtn">✎ Edit</button>
         </div>
       </div>
     </section>
 
     <!-- Settle -->
-    <section class="ticket no-notch settle-card" id="settleCard">
-      <div class="ticket-inner">
-        <button type="button" class="step-head settle-toggle" id="settleToggle" aria-expanded="false" aria-controls="settleBody">
-          <span class="step-title">Settle up</span>
-          <span class="settle-caret" aria-hidden="true">▾</span>
-        </button>
-        <div class="settle-body" id="settleBody">
-        <div id="downloadArea">
-          <div class="result-grid" id="statGrid"></div>
-          <div class="section-label">Who paid / owes what</div>
-          <div id="shareList"></div>
-          <div id="catSection" hidden>
-            <div class="section-label">Spending by category</div>
-            <div id="catList"></div>
-          </div>
-          <div id="paidSection" hidden>
-            <div class="section-label">Already paid (counted below)</div>
-            <div id="paidList"></div>
-          </div>
-          <div class="section-label">Settle up — minimum transactions</div>
-          <div id="settleList"></div>
+    <section class="ticket no-notch settle-card">
+      <div class="ticket-inner settle-cta">
+        <div>
+          <div class="step-title">Settle up</div>
+          <div class="hint" style="margin:4px 0 0;">See who pays whom. Tick entries above and it settles only those.</div>
         </div>
-        <div class="form-actions">
-          <button class="btn-ghost" id="exportBtn">⬇ Export</button>
-        </div>
-        </div>
+        <button type="button" class="btn-primary" id="settleBtn">🤝 Settle up</button>
       </div>
     </section>
   </section>
@@ -282,6 +278,8 @@ if ("serviceWorker" in navigator) {
     <div class="sheet-body">
       <div class="filter-label">Paid by</div>
       <div class="filter-chips" id="fPaidBy"></div>
+      <div class="filter-label">Category</div>
+      <div class="filter-chips" id="fCategory"></div>
       <div class="filter-label">Pay via</div>
       <div class="filter-chips" id="fPayVia"></div>
       <div class="filter-label">Show</div>
@@ -295,6 +293,109 @@ if ("serviceWorker" in navigator) {
       <button type="button" class="btn-ghost" id="fClearBtn">Clear all</button>
       <span style="flex:1"></span>
       <button type="button" class="btn-primary" id="fShowBtn">Show entries</button>
+    </div>
+  </div>
+</div>
+
+<!-- Note: opens from the ✎ on the note card -->
+<div class="sheet-backdrop" id="noteSheet" hidden>
+  <form class="sheet" id="noteForm">
+    <div class="sheet-head">
+      <h3>Note</h3>
+      <button type="button" class="btn-icon" data-close-sheet aria-label="Close">✕</button>
+    </div>
+    <div class="sheet-body">
+      <textarea id="splitNote" rows="7" maxlength="2000" placeholder="Add a note for this split: plans, rules, reminders…" aria-label="Note"></textarea>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn-ghost danger" id="noteClearBtn">Clear</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn-ghost" data-close-sheet>Cancel</button>
+      <button type="submit" class="btn-primary">Save note</button>
+    </div>
+  </form>
+</div>
+
+<!-- Edit the ticked entries at once: only what you change is applied -->
+<div class="sheet-backdrop" id="bulkSheet" hidden>
+  <form class="sheet" id="bulkForm" autocomplete="off">
+    <div class="sheet-head">
+      <h3 id="bulkTitle">Edit entries</h3>
+      <button type="button" class="btn-icon" data-close-sheet aria-label="Close">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div class="ef">
+        <div class="hint" style="margin:0;">Only what you pick below is changed on every selected entry. Leave a field alone to keep it as it is.</div>
+        <div id="bCatWrap">
+          <label class="field-label">Category</label>
+          <input type="hidden" id="bCategory">
+          <div class="ef-grid cols4" id="bCategoryChips"></div>
+        </div>
+        <div>
+          <label class="field-label">Pay via</label>
+          <input type="hidden" id="bPayVia">
+          <div class="ef-chips" id="bPayViaChips"></div>
+        </div>
+        <div>
+          <label class="field-label">Paid by</label>
+          <input type="hidden" id="bPaidBy">
+          <div class="ef-chips" id="bPaidByChips"></div>
+        </div>
+        <div>
+          <label class="field-label">Time of day</label>
+          <div class="ef-grid ef-slots" id="bSlots" role="group" aria-label="Time of day">
+            <button type="button" class="ef-chip" data-slot="09:01"><span class="cat-emoji">🌅</span>Morning</button>
+            <button type="button" class="ef-chip" data-slot="14:01"><span class="cat-emoji">☀️</span>Afternoon</button>
+            <button type="button" class="ef-chip" data-slot="18:31"><span class="cat-emoji">🌇</span>Evening</button>
+            <button type="button" class="ef-chip" data-slot="21:31"><span class="cat-emoji">🌙</span>Night</button>
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="bDay">Date</label>
+          <input type="date" id="bDay">
+        </div>
+        <div id="bSplitWrap">
+          <label class="split-pill" style="display:inline-flex; margin-bottom:8px;"><input type="checkbox" id="bSplitOn"> Change who shares these</label>
+          <div class="split-box" id="bSplitBox" style="display:none;"></div>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <span style="flex:1"></span>
+      <button type="button" class="btn-ghost" data-close-sheet>Cancel</button>
+      <button type="submit" class="btn-primary" id="bulkApply">Apply</button>
+    </div>
+  </form>
+</div>
+
+<!-- Settle up: everything, or just the ticked entries -->
+<div class="sheet-backdrop" id="settleSheet" hidden>
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3 id="settleTitle">Settle up</h3>
+      <button type="button" class="btn-icon" data-close-sheet aria-label="Close">✕</button>
+    </div>
+    <div class="sheet-body">
+      <div id="downloadArea">
+        <div class="result-grid" id="statGrid"></div>
+        <div class="section-label">Who paid / owes what</div>
+        <div id="shareList"></div>
+        <div id="catSection" hidden>
+          <div class="section-label">Spending by category</div>
+          <div id="catList"></div>
+        </div>
+        <div id="paidSection" hidden>
+          <div class="section-label">Already paid (counted below)</div>
+          <div id="paidList"></div>
+        </div>
+        <div class="section-label">Settle up — minimum transactions</div>
+        <div id="settleList"></div>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="btn-ghost" id="exportBtn">⬇ Export</button>
+      <span style="flex:1"></span>
+      <button type="button" class="btn-primary" data-close-sheet>Done</button>
     </div>
   </div>
 </div>
@@ -361,11 +462,7 @@ if ("serviceWorker" in navigator) {
         </div>
         <div class="hint ef-sign-hint" id="eSignHint">− for spend · + for received</div>
         <div>
-          <label class="field-label req" for="eDay">Date</label>
-          <input type="date" id="eDay" required>
-        </div>
-        <div>
-          <label class="field-label">Time <span class="opt">pick a slot, or 🕐 for the exact time</span></label>
+          <label class="field-label req" for="eDay">Date &amp; time <span class="opt">pick a slot, or 🕐 for the exact time</span></label>
           <div class="ef-grid ef-slots" id="eSlots" role="group" aria-label="Time of day">
             <button type="button" class="ef-chip" data-slot="09:01"><span class="cat-emoji">🌅</span>Morning</button>
             <button type="button" class="ef-chip" data-slot="14:01"><span class="cat-emoji">☀️</span>Afternoon</button>
@@ -376,19 +473,21 @@ if ("serviceWorker" in navigator) {
           <div id="eExactWrap" style="display:none; margin-top:10px;">
             <input type="time" id="eTime" required aria-label="Exact time">
           </div>
+          <input type="date" id="eDay" required aria-label="Date" style="margin-top:10px;">
         </div>
-        <div id="ePurposeWrap">
-          <label class="field-label req" for="ePurpose">Purpose</label>
-          <div class="ef-icon-input">
-            <span class="ef-icon" aria-hidden="true">🧾</span>
-            <input type="text" id="ePurpose" placeholder="What was it for? e.g. Dinner, Train tickets" required maxlength="80" list="purposeList">
+        <div id="eWhatWrap">
+          <label class="field-label req" for="ePurpose">Purpose &amp; category <span class="opt">category optional</span></label>
+          <div id="ePurposeWrap">
+            <div class="ef-icon-input">
+              <span class="ef-icon" aria-hidden="true">🧾</span>
+              <input type="text" id="ePurpose" placeholder="What was it for? e.g. Dinner, Train tickets" required maxlength="80" list="purposeList">
+            </div>
+            <datalist id="purposeList"></datalist>
           </div>
-          <datalist id="purposeList"></datalist>
-        </div>
-        <div id="eCatWrap">
-          <label class="field-label">Category <span class="opt">optional</span></label>
-          <input type="hidden" id="eCategory">
-          <div class="ef-grid" id="eCategoryChips"></div>
+          <div id="eCatWrap" style="margin-top:10px;">
+            <input type="hidden" id="eCategory">
+            <div class="ef-grid cols4" id="eCategoryChips"></div>
+          </div>
         </div>
         <div>
           <label class="field-label">Pay via <span class="opt">optional</span></label>
@@ -404,15 +503,7 @@ if ("serviceWorker" in navigator) {
           <label class="field-label req">Sent to</label>
           <input type="hidden" id="eTo">
           <div class="ef-chips" id="eToChips"></div>
-          <div class="ef-newto">
-            <input type="text" id="eToNew" placeholder="Someone else? Type a name" maxlength="40" aria-label="New person's name">
-            <button type="button" class="btn-ghost" id="eToNewBtn">＋ Add</button>
-          </div>
           <div class="hint" style="margin:6px 0 0;">Already-sent money is subtracted from what the sender owes in the final settlement.</div>
-        </div>
-        <div>
-          <label class="field-label" for="eNote">Note <span class="opt">optional</span></label>
-          <input type="text" id="eNote" placeholder="Any extra details…" maxlength="200">
         </div>
         <div class="span-2" id="eSplitWrap">
           <div class="split-label-row">
@@ -423,6 +514,10 @@ if ("serviceWorker" in navigator) {
           </div>
           <div class="hint" style="margin:2px 0 8px;">Shared with everyone by default — tap a name to exclude them from this item.</div>
           <div class="split-box" id="eSplitBox"></div>
+        </div>
+        <div>
+          <label class="field-label" for="eNote">Note <span class="opt">optional</span></label>
+          <input type="text" id="eNote" placeholder="Any extra details…" maxlength="200">
         </div>
       </div>
       <div class="hint added-by" id="eAddedBy"></div>

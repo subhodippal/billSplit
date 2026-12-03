@@ -42,6 +42,8 @@ create table if not exists billsplit.splits (
 -- Email per person in a split: { "Rahul": { "email": "rahul@gmail.com" } }. Used to share the
 -- split with them and to show their real name + photo once they sign in with that email.
 alter table billsplit.splits add column if not exists people jsonb not null default '{}'::jsonb;
+-- Free-text note shown at the top of a split.
+alter table billsplit.splits add column if not exists note text not null default '';
 
 -- Accounts that can see and edit a split (people it was shared with).
 create table if not exists billsplit.split_members (

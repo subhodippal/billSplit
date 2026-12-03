@@ -88,6 +88,8 @@
   // Each person's email lives in splits.people ({ "Rahul": { "email": "…" } }). Until that
   // column exists in the database we quietly leave it out (emails then stay on this device).
   let peopleColumn = true;
+  // Same for the split's top note (splits.note).
+  let noteColumn = true;
   function splitMetaToRow(s){
     const row = {
       name: s.name,
@@ -100,14 +102,17 @@
       updated_by: s.updatedBy
     };
     if(peopleColumn) row.people = s.people || {};
+    if(noteColumn) row.note = s.note || '';
     return row;
   }
   async function writeSplit(run){
-    try{ return check(await run()); }
-    catch(err){
-      if(!peopleColumn || !/people/i.test(err.message)) throw err;
-      peopleColumn = false;
-      return check(await run());
+    for(;;){
+      try{ return check(await run()); }
+      catch(err){
+        if(peopleColumn && /people/i.test(err.message)) peopleColumn = false;
+        else if(noteColumn && /note/i.test(err.message)) noteColumn = false;
+        else throw err;
+      }
     }
   }
 
@@ -120,6 +125,7 @@
       location: r.location || '',
       geo: geoOf(r),
       members: r.members || [],
+      note: r.note ?? target.note ?? '',
       payModes: r.pay_modes || [],
       people: r.people || target.people || {},
       shareCode: r.share_code,

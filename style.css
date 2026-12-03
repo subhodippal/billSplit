@@ -1232,3 +1232,110 @@ body.no-scroll{ overflow:hidden; }
 }
 .ef-grid .ef-chip .cat-emoji{ font-size: 20px; }
 .ef-slots .ef-chip{ min-height: 56px; }
+
+/* ---- Note, Settle button, 8 categories, list-view details ---- */
+.note-card textarea{ width: 100%; min-height: 56px; resize: vertical; }
+.note-state{ margin-left: auto; }
+.settle-cta{ display:flex; align-items:center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.ef-grid.cols4{ grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ef-grid.cols4 .ef-chip{ font-size: 11.5px; min-height: 64px; }
+.select-bar .btn-small{ flex: 0 0 auto; }
+/* no − / + on entries: amounts are plain; a left bar only tells expenses and sent money apart */
+.amt.minus{ color: var(--ink); }
+.select-bar .amt.minus{ color: var(--paper); }
+#entryForm .ef-amount .amount-field.minus input{ color: var(--ink); }
+#eSign, #eSignHint{ display:none !important; }
+.entry-table tbody tr.row-minus:not(.picked){ --bar: var(--sage); }
+.entry-table tbody tr.row-transfer:not(.picked){ --bar: #C98A1B; }
+.to-chip{ display:inline-flex; align-items:center; gap: 5px; vertical-align: middle; }
+.to-chip .p-avatar, #view-split .entry-table .to-chip .p-avatar{ width: 18px; height: 18px; font-size: 9.5px; box-shadow: none; }
+.slot-ico{ margin-right: 3px; }
+.via-ico{ margin-right: 3px; }
+@media (max-width: 760px){
+  /* line 1: Name · slot icon · Cash/UPI ........ amount     line 2: icon purpose ........ ALL */
+  .entry-table td.m-name{ display:flex !important; align-items:center; gap: 8px; min-width: 0; }
+  .entry-table td.m-name .mn-name{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .entry-table td.m-name .mn-slot{ flex: 0 0 auto; font-size: 14px; line-height: 1; }
+  .entry-table td.m-name .mn-via{
+    flex: 0 0 auto; font-size: 11.5px; font-weight: 600; color: var(--ink-soft);
+    padding: 1px 7px; border-radius: 10px; background: rgba(27,36,32,0.07);
+  }
+}
+/* phone card line 1: name on the left; slot icon + Cash/UPI pushed to the right, next to the amount */
+@media (max-width: 760px){
+  .entry-table td.m-name .mn-name{ flex: 1 1 auto; }
+}
+
+/* Note card: plain text, ✎ at the bottom right */
+.note-view{ white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14.5px; line-height: 1.55; color: var(--ink); }
+.note-view.is-empty{ color: var(--ink-soft); font-style: italic; }
+.note-foot{ display:flex; justify-content: flex-end; margin-top: 8px; }
+.note-edit{
+  width: 38px; height: 38px; min-height: 0; padding: 0; border-radius: 50%; cursor: pointer;
+  border: 1.5px solid var(--line); background: #fff; color: var(--ink); font-size: 17px; line-height: 1;
+}
+.note-edit:hover{ background: var(--sage-bg); border-color: var(--sage); }
+#noteSheet textarea{ width: 100%; min-height: 160px; resize: vertical; }
+
+/* phone list card: more air between the slot icon, Cash/UPI and the amount */
+@media (max-width: 760px){
+  .entry-table td.m-name{ gap: 14px; }
+  .entry-table td.m-name .mn-slot{ margin-left: 6px; }
+  .entry-table td.m-name .mn-via{ margin-right: 10px; }
+  #view-split .entry-table td.c-amount{ padding-left: 8px; }
+}
+
+/* Day header in the entries list: date on the left, that day's total on the right */
+.entry-table tbody tr.day-row td{
+  display:flex; align-items:baseline; justify-content: space-between; gap: 12px;
+  padding: 14px 10px 6px; border-bottom: 2px solid var(--line); background: transparent;
+}
+.day-row .day-name{ font-family:'Fraunces',serif; font-weight: 600; font-size: 15px; color: var(--ink); }
+.day-row .day-sum{ display:inline-flex; align-items:baseline; gap: 10px; white-space: nowrap; }
+.day-row .day-count{ font-size: 12px; color: var(--ink-soft); }
+.day-row b{ font-family:'IBM Plex Mono',monospace; font-size: 14px; }
+@media (max-width: 760px){
+  .entry-table tbody tr.day-row{
+    display:flex; padding: 0 var(--edge, 28px); margin: 14px 0 8px; background: none; box-shadow: none;
+  }
+  .entry-table tbody tr.day-row td{ flex: 1; padding: 0 0 4px; border-bottom: 1.5px solid var(--line); }
+}
+
+/* Top note: small, three lines at most (the full text is in the ✎ popup) */
+.note-card .ticket-inner{ padding-top: 14px; padding-bottom: 12px; }
+.note-card .step-head{ margin-bottom: 4px !important; }
+.note-card .step-title{ font-size: 15px; }
+.note-view{
+  font-size: 12px; line-height: 1.45; white-space: pre-line;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+.note-foot{ margin-top: 2px; }
+.note-edit{ width: 30px; height: 30px; font-size: 14px; }
+
+/* Day total on/off, in the sort bar (also the only thing the bar shows on desktop) */
+.day-toggle{
+  flex: 0 0 auto; min-height: 34px; padding: 0 12px; border-radius: 10px; cursor: pointer;
+  border: 1.5px solid var(--line); background: #fff; color: var(--ink-soft);
+  font-family:'Inter',sans-serif; font-size: 12.5px; font-weight: 600; white-space: nowrap;
+}
+.day-toggle.on{ background: var(--sage-bg); border-color: var(--sage); color: var(--sage); }
+@media (min-width: 761px){
+  .entry-sortbar{ display:flex; justify-content: flex-end; }
+  .entry-sortbar .sort-icons, .entry-sortbar .sort-reset{ display:none; }
+}
+
+/* 🗓️ icon: day-totals-only list shows one tile per day */
+.entry-table tbody tr.day-row.only td{ border-bottom: none; padding: 14px 14px; }
+.entry-table tbody tr.day-row.only{ background: #FBF8EF; border-radius: 12px; }
+.day-row.only .day-name{ font-size: 15.5px; }
+.day-row.only b{ font-size: 16px; }
+@media (max-width: 760px){
+  .entry-table tbody tr.day-row.only{ display:flex; margin: 0 var(--edge, 28px) 8px; padding: 0; box-shadow: 0 0 0 1px var(--line) inset; }
+  .entry-table tbody tr.day-row.only td{ padding: 14px 14px; border-bottom: none; }
+}
+/* desktop: the sort bar only holds the 🗓️ icon (columns sort from their headers) */
+@media (min-width: 761px){
+  .entry-sortbar .sort-icons{ flex: 1; justify-content: flex-end; }
+  .entry-sortbar .sort-icon:not(#dayToggle){ display:none; }
+}
+@media (min-width: 761px){ .entry-sortbar .sort-icons{ display:flex; } }

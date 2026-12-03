@@ -3,19 +3,29 @@
    ========================================================= */
 
 /* ---------------- PWA INSTALL ---------------- */
+// The Install button is always visible until the app is installed. Where the browser offers a
+// one-tap install we use it; otherwise (iPhone, Firefox, prompt already used) we explain how.
 let deferredPrompt;
+const isInstalled = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+function showInstallBtn(){ $('installBtn').style.display = isInstalled() ? 'none' : 'inline-block'; }
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   deferredPrompt = e;
-  $('installBtn').style.display = 'inline-block';
+  showInstallBtn();
 });
+window.addEventListener('appinstalled', () => { deferredPrompt = null; $('installBtn').style.display = 'none'; });
 document.getElementById('installBtn').addEventListener('click', async () => {
-  if(!deferredPrompt) return;
-  deferredPrompt.prompt();
-  await deferredPrompt.userChoice;
-  deferredPrompt = null;
-  $('installBtn').style.display = 'none';
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    if(outcome === 'accepted') $('installBtn').style.display = 'none';
+    return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  alert(ios ? 'To install SplitEasy on your iPhone/iPad:\n\n1. Tap the Share button in Safari\n2. Choose "Add to Home Screen"\n3. Tap Add' : 'To install SplitEasy:\n\nOpen your browser menu and choose "Install app" or "Add to Home screen".\n\nIf you do not see it, open this page in Chrome or Edge.');
 });
+showInstallBtn();
 
 /* ---------------- STORAGE ---------------- */
 const USER_KEY = 'se_user';
@@ -40,15 +50,20 @@ const CLOUD = !!(window.Cloud && Cloud.enabled);
 const IS_PWA = true;
 
 /* ---------------- CATEGORIES ---------------- */
-const CATEGORIES = [   // shown as a 3 x 5 grid
-  { id: 'Train', icon: '🚆' }, { id: 'Bus', icon: '🚌' }, { id: 'Flight', icon: '✈️' }, { id: 'Car', icon: '🚗' }, { id: 'Petrol', icon: '⛽' },
-  { id: 'Local transport', icon: '🛺' }, { id: 'Hotel', icon: '🏨' }, { id: 'Food', icon: '🍽️' }, { id: 'Snacks', icon: '🍿' }, { id: 'Liquor', icon: '🍺' },
-  { id: 'Cigarette', icon: '🚬' }, { id: 'Activities/Tickets', icon: '🎟️' }, { id: 'Shopping', icon: '🛍️' }, { id: 'Medicine', icon: '💊' }, { id: 'Other', icon: '📦' }
+const CATEGORIES = [   // shown as a 4 x 2 grid
+  { id: 'Traveling', icon: '✈️' }, { id: 'Local transport', icon: '🛺' }, { id: 'Food', icon: '🍽️' }, { id: 'Snacks', icon: '🍿' },
+  { id: 'Liquor/Cigarettes', icon: '🍺' }, { id: 'Activities/Tickets', icon: '🎟️' }, { id: 'Shopping', icon: '🛍️' }, { id: 'Others', icon: '📦' }
 ];
+// Entries saved with the earlier, longer list keep working: they're shown under the matching new category.
+const LEGACY_CATS = {
+  Train: 'Traveling', Bus: 'Traveling', Flight: 'Traveling', Car: 'Traveling', Petrol: 'Traveling',
+  Liquor: 'Liquor/Cigarettes', Cigarette: 'Liquor/Cigarettes', Hotel: 'Others', Medicine: 'Others', Other: 'Others'
+};
+function normCat(id){ return LEGACY_CATS[id] || id || ''; }
 // Time of day. A slot is saved as its fixed time below; any other time counts as an exact time.
 const SLOTS = [
-  { name: 'Morning', time: '09:01' }, { name: 'Afternoon', time: '14:01' },
-  { name: 'Evening', time: '18:31' }, { name: 'Night', time: '21:31' }
+  { name: 'Morning', icon: '🌅', time: '09:01' }, { name: 'Afternoon', icon: '☀️', time: '14:01' },
+  { name: 'Evening', icon: '🌇', time: '18:31' }, { name: 'Night', icon: '🌙', time: '21:31' }
 ];
 function slotOf(time) {   // 'HH:MM' -> the slot it falls in
   const h = parseInt(String(time).slice(0, 2), 10);
@@ -60,7 +75,13 @@ function isSlotTime(time) { return SLOTS.some(s => s.time === String(time).slice
 // paidBy = sender, splitAmong = [receiver]). It never counts as spending; it only moves the balances.
 const TRANSFER = 'transfer';
 function isTransfer(e){ return e.category === TRANSFER; }
-function catIcon(id){ const c = CATEGORIES.find(x => x.id === id); return c ? c.icon : ''; }
+function catIcon(id){ const c = CATEGORIES.find(x => x.id === normCat(id)); return c ? c.icon : ''; }
+// What the list shows for a category / sort key.
+function catName(e){ return isTransfer(e) ? 'Sent money' : normCat(e.category); }
+// Amounts carry no − sign. Only old "received" entries keep a + so they aren't mistaken for spending.
+function amtText(e, c){ return `${e.sign > 0 && !isTransfer(e) ? '+' : ''}${c}${formatNum(e.amount)}`; }
+function viaIcon(v){ return /cash/i.test(v) ? '💵' : /upi/i.test(v) ? '📲' : '💳'; }
+function toChip(name){ return `<span class="to-chip">${personAvatar(name)}<span>${escapeHtml(name)}</span></span>`; }
 const GUEST_NAME = 'Me';      // who "you" are before logging in; swapped for your name on sync
 
 let user = CLOUD ? null : load(USER_KEY, null);    // {name, email, id?}
@@ -585,18 +606,46 @@ function cur(){ return getSplit(currentSplitId); }
   if(window.ResizeObserver) new ResizeObserver(set).observe(bar);
 })();
 
-// Settle up starts collapsed; tap its header to open it.
-function setSettleOpen(open){
-  $('settleCard').classList.toggle('open', open);
-  $('settleToggle').setAttribute('aria-expanded', open);
+// Settle up opens in a popup: for every entry, or only the ticked ones.
+let settleScope = null;   // Set of entry ids, or null for everything
+function openSettle(selectedOnly){
+  settleScope = selectedOnly && selectedEntries.size ? new Set(selectedEntries) : null;
+  renderSettlement();
+  openSheet('settleSheet');
 }
-$('settleToggle').onclick = () => setSettleOpen(!$('settleCard').classList.contains('open'));
+
+/* --- note at the top of a split: read-only on the page, edited in a bottom popup --- */
+function renderNote(s){
+  const v = (s.note || '').trim();
+  $('noteView').textContent = v || 'No note yet. Tap ✎ to add one.';
+  $('noteView').classList.toggle('is-empty', !v);
+}
+$('noteEditBtn').onclick = () => {
+  const s = cur();
+  if(!s) return;
+  $('splitNote').value = s.note || '';
+  openSheet('noteSheet');
+  setTimeout(() => { const t = $('splitNote'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); }, 80);
+};
+$('noteClearBtn').onclick = () => { $('splitNote').value = ''; $('splitNote').focus(); };
+$('noteForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const s = cur();
+  if(!s) return;
+  const v = $('splitNote').value.trim();
+  closeSheet('noteSheet');
+  if((s.note || '') === v) return;
+  s.note = v;
+  touch(s);
+  renderNote(s);
+  if(await push({ type: 'saveSplitMeta', splitId: s.id })) toast(v ? 'Note saved' : 'Note cleared');
+});
 
 function renderSplitDetail(id, keepScroll){
-  // Collapse Settle up when opening another split or arriving from outside it
-  // (returning from "Details" keeps it as it was).
+  // Reset filters when opening another split or arriving from outside it
+  // (returning from "Details" keeps them as they were).
   const opening = id !== currentSplitId || !['split', 'new'].includes(currentView);
-  if(opening){ setSettleOpen(false); resetEntryFilters(); selectedEntries.clear(); }
+  if(opening){ resetEntryFilters(); selectedEntries.clear(); }
   currentSplitId = id;
   const s = cur();
   if(opening) loadAvatars(s);
@@ -614,6 +663,7 @@ function renderSplitDetail(id, keepScroll){
     meta.push(`<a href="${mapUrl(s.geo)}" target="_blank" rel="noopener">📍 ${s.geo.lat.toFixed(4)}, ${s.geo.lng.toFixed(4)}</a>`);
   }
   $('detailMeta').innerHTML = meta.join('');
+  renderNote(s);
   renderMembers();
   renderEntries();
   renderSettlement();
@@ -883,35 +933,43 @@ function sortedEntries(s){
 
 // Search / filter / sort for the entries list (filters reset per split, sort is kept).
 // Sl No. is an entry's place in date order, so it stays the same whatever is sorted or filtered.
+let daysOnly = false;   // 🗓️ icon: only one total row per day, tap again for the full list
 let entryQuery = '', entrySort = 'sl', entrySortDir = 1;   // 1 = ascending, -1 = descending
-let fPaidBy = new Set(), fPayVia = new Set(), fShow = 'all';   // empty set = everyone / every method
+let fPaidBy = new Set(), fPayVia = new Set(), fCat = new Set(), fShow = 'all';   // empty set = everyone / every method
 let slNo = new Map();   // entry id -> 1, 2, 3…
 
 function resetEntryFilters(){
-  entryQuery = ''; fPaidBy = new Set(); fPayVia = new Set(); fShow = 'all';
+  entryQuery = ''; fPaidBy = new Set(); fPayVia = new Set(); fCat = new Set(); fShow = 'all';
   $('entrySearch').value = '';
 }
-function filterCount(){ return (fPaidBy.size ? 1 : 0) + (fPayVia.size ? 1 : 0) + (fShow !== 'all' ? 1 : 0); }
+function filterCount(){ return (fPaidBy.size ? 1 : 0) + (fPayVia.size ? 1 : 0) + (fCat.size ? 1 : 0) + (fShow !== 'all' ? 1 : 0); }
 
 function filteredEntries(s, all){
   const q = entryQuery.trim().toLowerCase();
   const list = all.filter(e =>
     (!fPaidBy.size || fPaidBy.has(e.paidBy)) &&
     (!fPayVia.size || fPayVia.has(e.payVia || '')) &&
+    (!fCat.size || fCat.has(catName(e) || 'None')) &&
     (fShow === 'all' || (fShow === 'everyone') === s.members.every(m => e.splitAmong.includes(m))) &&
-    (!q || [e.purpose, e.note, e.paidBy, e.payVia, e.category, String(e.amount)].some(v => (v || '').toLowerCase().includes(q))));
+    (!q || [e.purpose, e.note, e.paidBy, e.payVia, catName(e), String(e.amount)].some(v => (v || '').toLowerCase().includes(q))));
   // `all` is in Sl No. order; sorts are stable, so ties keep it.
   const cmp = {
     sl: (a, b) => slNo.get(a.id) - slNo.get(b.id),
     time: (a, b) => (a.datetime || '').localeCompare(b.datetime || ''),
     name: (a, b) => a.paidBy.localeCompare(b.paidBy, undefined, { sensitivity: 'base' }),
-    amount: (a, b) => a.amount - b.amount
+    amount: (a, b) => a.amount - b.amount,
+    cat: (a, b) => (catName(a) || '\uffff').localeCompare(catName(b) || '\uffff', undefined, { sensitivity: 'base' }),
+    via: (a, b) => (a.payVia || '\uffff').localeCompare(b.payVia || '\uffff', undefined, { sensitivity: 'base' })
   }[entrySort];
   if(cmp) list.sort((a, b) => entrySortDir * cmp(a, b));
   return list;
 }
 
+$('dayToggle').onclick = () => { daysOnly = !daysOnly; renderEntries(); };
 function renderEntryTools(all){
+  $('dayToggle').classList.toggle('on', daysOnly);
+  $('dayToggle').setAttribute('aria-pressed', daysOnly);
+  $('dayToggle').title = daysOnly ? 'Showing day totals only. Tap to show all entries' : "Show only each day's total";
   $('entryTools').hidden = $('entrySortBar').hidden = all.length < 2;
   const sorted = entrySort !== 'sl' || entrySortDir !== 1;   // anything but the default Sl No. ▲
   $('entrySortReset').classList.toggle('is-off', !sorted);   // keeps its space, so the labels never shift
@@ -951,22 +1009,27 @@ function renderFilterSheet(){
   const methods = dedupe(all.map(e => e.payVia).filter(Boolean));
   $('fPaidBy').innerHTML = payers.map(p => chip('data-paid', p, fPaidBy.has(p))).join('') || '<span class="hint">No one yet</span>';
   $('fPayVia').innerHTML = methods.map(m => chip('data-via', m, fPayVia.has(m))).join('') || '<span class="hint">No methods yet</span>';
+  const catsIn = dedupe(all.map(e => catName(e) || 'None'));
+  const order = CATEGORIES.map(c => c.id).concat(['Sent money', 'None']);
+  catsIn.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  $('fCategory').innerHTML = catsIn.map(k => chip('data-cat', k, fCat.has(k), `${k === 'Sent money' ? '💸' : catIcon(k)} ${k === 'None' ? 'No category' : k}`.trim())).join('') || '<span class="hint">No entries yet</span>';
   document.querySelectorAll('#fShow [data-show]').forEach(b => b.classList.toggle('on', b.dataset.show === fShow));
   const shown = filteredEntries(s, sortedEntries(s)).length;
   $('fShowBtn').textContent = `Show ${shown} entr${shown === 1 ? 'y' : 'ies'}`;
 }
 $('entryFilterBtn').onclick = () => { renderFilterSheet(); openSheet('filterSheet'); };
 $('filterSheet').addEventListener('click', e => {
-  const paid = e.target.closest('[data-paid]'), via = e.target.closest('[data-via]'), show = e.target.closest('[data-show]');
+  const paid = e.target.closest('[data-paid]'), via = e.target.closest('[data-via]'), cat = e.target.closest('[data-cat]'), show = e.target.closest('[data-show]');
   const toggle = (set, v) => { set.has(v) ? set.delete(v) : set.add(v); };
   if(paid) toggle(fPaidBy, paid.dataset.paid);
   else if(via) toggle(fPayVia, via.dataset.via);
+  else if(cat) toggle(fCat, cat.dataset.cat);
   else if(show) fShow = show.dataset.show;
   else return;
   renderFilterSheet();
   renderEntries();
 });
-$('fClearBtn').onclick = () => { fPaidBy = new Set(); fPayVia = new Set(); fShow = 'all'; renderFilterSheet(); renderEntries(); };
+$('fClearBtn').onclick = () => { fPaidBy = new Set(); fPayVia = new Set(); fCat = new Set(); fShow = 'all'; renderFilterSheet(); renderEntries(); };
 $('fShowBtn').onclick = () => closeSheet('filterSheet');
 
 function renderEntries(){
@@ -976,6 +1039,7 @@ function renderEntries(){
   // Drop filters for people / methods that no longer have entries.
   fPaidBy = new Set([...fPaidBy].filter(p => all.some(e => e.paidBy === p)));
   fPayVia = new Set([...fPayVia].filter(m => all.some(e => e.payVia === m)));
+  fCat = new Set([...fCat].filter(k => all.some(e => (catName(e) || 'None') === k)));
   const entries = filteredEntries(s, all);
   const body = $('entryBody');
   const c = escapeHtml(s.currency);
@@ -1001,33 +1065,60 @@ function renderEntries(){
   selectedEntries = new Set(entries.filter(e => selectedEntries.has(e.id)).map(e => e.id));
   renderSelectionBar();
 
+  // Like an expense manager: a header per day with that day's total. Only when sorted by # or time.
+  const byDay = entrySort === 'sl' || entrySort === 'time';
+  const dayKey = e => String(e.datetime || '').slice(0, 10);
+  const dayTotal = {}, dayCount = {};
+  entries.forEach(e => {
+    const k = dayKey(e);
+    dayCount[k] = (dayCount[k] || 0) + 1;
+    if(e.sign < 0 && !isTransfer(e)) dayTotal[k] = (dayTotal[k] || 0) + e.amount;
+  });
+  const dayRowHtml = (k, only) => `<tr class="day-row${only ? ' only' : ''}"><td colspan="8"><span class="day-name">${escapeHtml(dayLabel(k))}</span>
+        <span class="day-sum"><span class="day-count">${dayCount[k]} entr${dayCount[k] === 1 ? 'y' : 'ies'}</span>
+        <b>${c}${formatNum(dayTotal[k] || 0)}</b></span></td></tr>`;
+  if(daysOnly){
+    // Expense-manager style: newest day first unless you sorted oldest first.
+    const keys = Object.keys(dayCount).sort();
+    if(!(byDay && entrySortDir > 0)) keys.reverse();
+    body.innerHTML = keys.map(k => dayRowHtml(k, true)).join('');
+    return;
+  }
+  // The normal list has no day rows; the 🗓️ icon shows the day totals instead.
   body.innerHTML = entries.map(e => {
+    const dayRow = '';
     const xfer = isTransfer(e);
     const excluded = xfer ? [] : s.members.filter(m => !e.splitAmong.includes(m));
     const everyone = !xfer && excluded.length === 0;
     const signCls = xfer ? 'transfer' : (e.sign < 0 ? 'minus' : 'plus');
     const icon = xfer ? '💸' : catIcon(e.category);
-    const iconHtml = icon ? `<span class="cat-emoji in-row" title="${escapeHtml(xfer ? 'Sent money' : e.category)}">${icon}</span>` : '';
+    const iconHtml = icon ? `<span class="cat-emoji in-row" title="${escapeHtml(catName(e))}">${icon}</span>` : '';
     const to = xfer ? (e.splitAmong[0] || '') : '';
+    const purposeHtml = xfer ? `Sent to ${toChip(to)}` : escapeHtml(e.purpose);
     const [d] = formatDateTime(e.datetime);
-    const t = (slotOf((e.datetime || '').slice(11)) || { name: '' }).name;   // the list shows the time of day
+    // The list shows the time of day (icon + name); the details popup has the exact time.
+    const slot = slotOf((e.datetime || '').slice(11));
+    const t = slot ? `<span class="slot-ico">${slot.icon}</span>${slot.name}` : '';
+    // Phone card, line 1: name · time-of-day icon · payment method (then the amount on the right)
+    const tags = (slot ? `<span class="mn-slot" title="${slot.name}">${slot.icon}</span>` : '') +
+      (e.payVia ? `<span class="mn-via">${escapeHtml(e.payVia)}</span>` : '');
     const onBehalf = e.addedBy && e.addedBy !== e.paidBy;
     const picked = selectedEntries.has(e.id);
-    return `<tr class="row-${signCls}${picked ? ' picked' : ''}" data-id="${e.id}">
+    return dayRow + `<tr class="row-${signCls}${picked ? ' picked' : ''}" data-id="${e.id}">
       <td class="c-check" data-stop><span class="sl-no">${slNo.get(e.id)}</span><label class="ent-check"><input type="checkbox" data-pick="${e.id}" ${picked ? 'checked' : ''} aria-label="Select ${escapeHtml(e.purpose)}"></label></td>
       <td class="cell-date c-date" data-label="Date">${d}<small>${t}</small></td>
-      <td class="num c-amount" data-label="Amount"><span class="amt ${signCls}">${xfer ? '' : (e.sign < 0 ? '−' : '+')}${c}${formatNum(e.amount)}</span></td>
-      <td class="c-purpose" data-label="Purpose"><span class="purpose-wrap">${personAvatar(e.paidBy)}<span class="purpose-text" title="${escapeHtml(e.purpose)}">${iconHtml}${escapeHtml(e.purpose)}</span></span></td>
-      <td class="c-via ${e.payVia ? '' : 'c-empty'}" data-label="Via">${escapeHtml(e.payVia || '—')}</td>
+      <td class="num c-amount" data-label="Amount"><span class="amt ${signCls}">${amtText(e, c)}</span></td>
+      <td class="c-purpose" data-label="Purpose"><span class="purpose-wrap">${personAvatar(e.paidBy)}<span class="purpose-text" title="${escapeHtml(e.purpose)}">${iconHtml}${purposeHtml}</span></span></td>
+      <td class="c-via ${e.payVia ? '' : 'c-empty'}" data-label="Via">${e.payVia ? `<span class="via-ico">${viaIcon(e.payVia)}</span>${escapeHtml(e.payVia)}` : '—'}</td>
       <td class="c-by" data-label="Paid by">${escapeHtml(e.paidBy)}${onBehalf ? `<span class="sub">added by ${escapeHtml(e.addedBy)}</span>` : ''}</td>
       <td class="cell-note c-note ${e.note ? '' : 'c-empty'}" data-label="Note">${escapeHtml(e.note || '—')}</td>
-      <td class="c-split" data-label="Split">${xfer ? `→ ${escapeHtml(to)}` : everyone ? '<span class="split-all">Everyone</span>' : `${e.splitAmong.length} of ${s.members.length}`}
+      <td class="c-split" data-label="Split">${xfer ? `→ ${toChip(to)}` : everyone ? '<span class="split-all">Everyone</span>' : `${e.splitAmong.length} of ${s.members.length}`}
         ${everyone || xfer ? '' : `<span class="excl-note">excl. <span class="excl-names">${excluded.map(escapeHtml).join(', ')}</span></span>`}</td>
       <td class="c-m m-sl">${slNo.get(e.id)}</td>
       <td class="c-m m-avatar">${personAvatar(e.paidBy)}</td>
-      <td class="c-m m-name">${escapeHtml(e.paidBy)}</td>
-      <td class="c-m m-purpose">${iconHtml}${escapeHtml(e.purpose)}</td>
-      <td class="c-m m-split${everyone ? ' all' : ''}">${xfer ? `→ ${escapeHtml(to)}` : everyone ? 'All'
+      <td class="c-m m-name"><span class="mn-name">${escapeHtml(e.paidBy)}</span>${tags}</td>
+      <td class="c-m m-purpose">${iconHtml}${purposeHtml}</td>
+      <td class="c-m m-split${everyone || xfer ? ' all' : ''}">${xfer ? 'Sent' : everyone ? 'All'
         : excluded.length < e.splitAmong.length ? `Exc ${excluded.length}` : `Inc ${e.splitAmong.length}`}</td>
     </tr>`;
   }).join('');
@@ -1041,12 +1132,13 @@ function renderSelectionBar(){
   const s = cur();
   const picked = visibleEntries.filter(e => selectedEntries.has(e.id));
   $('selectBar').hidden = !picked.length;
+  $('settleBtn').textContent = picked.length ? `🤝 Settle ${picked.length} selected` : '🤝 Settle up';
   if(!picked.length) return;
   const c = escapeHtml(s.currency);
   const spent = picked.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const recv = picked.filter(e => e.sign > 0).reduce((t, e) => t + e.amount, 0);
   const parts = [];
-  if(spent) parts.push(`<b class="amt minus">−${c}${formatNum(spent)}</b>`);
+  if(spent) parts.push(`<span>Total <b class="amt minus">${c}${formatNum(spent)}</b></span>`);
   if(recv) parts.push(`<b class="amt plus">+${c}${formatNum(recv)}</b>`);
   if(spent && recv) parts.push(`<span>net <b class="amt">${c}${formatNum(round2(spent - recv))}</b></span>`);
   $('selectSummary').innerHTML = `<span class="sel-count">${picked.length} selected</span>${parts.join('')}`;
@@ -1062,6 +1154,8 @@ $('entryBody').addEventListener('change', e => {
   renderSelectionBar();
 });
 $('selectAllBtn').onclick = () => { visibleEntries.forEach(e => selectedEntries.add(e.id)); renderEntries(); };
+$('settleBtn').onclick = () => openSettle(selectedEntries.size > 0);   // ticked entries, or everything
+$('selectEditBtn').onclick = () => openBulkEdit();
 $('selectClearBtn').onclick = () => { selectedEntries.clear(); renderEntries(); };
 
 // "06 Oct · 10:15 pm" (year only when it isn't this year) for the compact phone list.
@@ -1094,7 +1188,7 @@ function openEntryView(id){
   const row = (label, html) => `<div class="ev-row"><span class="ev-label">${label}</span><span class="ev-value">${html}</span></div>`;
   // Everyone, or the full picture: who's in and who's left out.
   const names = list => list.map(escapeHtml).join(', ');
-  const splitRow = xfer ? row('Sent to', escapeHtml(en.splitAmong[0] || '—')) : !excluded.length
+  const splitRow = xfer ? row('Sent to', toChip(en.splitAmong[0] || '—')) : !excluded.length
     ? row('Split with', `<span class="split-all">Everyone (${s.members.length})</span>`)
     : row(`Included (${en.splitAmong.length} of ${s.members.length})`, names(en.splitAmong)) +
       row(`Excluded (${excluded.length})`, `<span class="excl-names">${names(excluded)}</span>`);
@@ -1102,9 +1196,9 @@ function openEntryView(id){
     <div class="ev-top">
       ${personAvatar(en.paidBy)}
       <div class="ev-purpose">${escapeHtml(en.purpose)}</div>
-      <div class="ev-amount amt ${signCls}">${xfer ? '' : (en.sign < 0 ? '−' : '+')}${c}${formatNum(en.amount)}</div>
+      <div class="ev-amount amt ${signCls}">${amtText(en, c)}</div>
     </div>
-    ${xfer ? row('Type', '💸 Sent money') : en.category ? row('Category', `${catIcon(en.category)} ${escapeHtml(en.category)}`) : ''}
+    ${xfer ? row('Type', '💸 Sent money') : en.category ? row('Category', `${catIcon(en.category)} ${escapeHtml(normCat(en.category))}`) : ''}
     ${row(xfer ? 'Sent by' : en.sign < 0 ? 'Paid by' : 'Received by', escapeHtml(en.paidBy))}
     ${en.payVia ? row('Via', escapeHtml(en.payVia)) : ''}
     ${row('When', escapeHtml(shortWhen(en.datetime) || '—'))}
@@ -1156,12 +1250,11 @@ function openEntrySheet(entryId){
   setSign(en ? en.sign : -1);
   $('ePurpose').value = en && !isTransfer(en) ? en.purpose : '';
   $('eNote').value = en ? (en.note || '') : '';
-  fillCategory(en && !isTransfer(en) ? en.category : '');
+  fillCategory(en && !isTransfer(en) ? normCat(en.category) : '');
 
   // Paid by defaults to the logged-in user (who may be new to a shared split)
   fillPaidBy(en ? en.paidBy : me());
   extraTo = [];
-  $('eToNew').value = '';
   fillTo(en && isTransfer(en) ? en.splitAmong[0] : '');
   setEntryMode(en && isTransfer(en) ? 'transfer' : 'expense');
   dropOldDefaultPayMode(s);
@@ -1220,7 +1313,7 @@ function setEntryMode(mode){
   document.querySelectorAll('#eMode [data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
   // style.display (not [hidden]): some of these have their own display rules.
   const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
-  show('eCatWrap', !xfer); show('ePurposeWrap', !xfer); show('eSplitWrap', !xfer);
+  show('eWhatWrap', !xfer); show('eSplitWrap', !xfer);
   show('eToWrap', xfer); show('eSign', !xfer); show('eSignHint', !xfer);
   $('ePurpose').required = !xfer;
   $('ePaidByLabel').textContent = xfer ? 'Sent by' : 'Paid by';
@@ -1255,18 +1348,6 @@ function fillTo(selected){
   const list = names.filter(n => n !== from);
   fillChips('eTo', list, list.includes(selected) ? selected : '', n => `${personAvatar(n)}<span>${escapeHtml(n === me() ? `${n} (you)` : n)}</span>`);
 }
-function addNewTo(){
-  const name = cleanName($('eToNew').value);
-  if(!name) return;
-  const s = cur();
-  const existing = s.members.concat(extraTo).find(m => m.toLowerCase() === name.toLowerCase());
-  const pick = existing || name;
-  if(!existing) extraTo.push(name);
-  $('eToNew').value = '';
-  fillTo(pick);
-}
-$('eToNewBtn').onclick = addNewTo;
-$('eToNew').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); addNewTo(); } });
 $('eToChips').addEventListener('click', e => {
   const chip = e.target.closest('.ef-chip');
   if(chip) fillTo(chip.dataset.value);
@@ -1423,7 +1504,6 @@ $('entryForm').addEventListener('submit', async (e) => {
   const xfer = entryMode === 'transfer';
   const paidBy = $('ePaidBy').value;
   const payVia = $('ePayVia').value;
-  if(xfer && !$('eTo').value && $('eToNew').value.trim()) addNewTo();
   const to = $('eTo').value;
   const purpose = xfer ? `Sent to ${to}` : $('ePurpose').value.trim();
   const splitAmong = xfer ? [to] : getCheckedSplit();
@@ -1478,9 +1558,93 @@ async function saveEntryFromForm(s, { paidBy, payVia, purpose, amount, splitAmon
 function lastEntry(s){ return sortedEntries(s).slice(-1)[0]; }
 function lastPayVia(s){ const l = lastEntry(s); return l && l.payVia; }
 
+/* ---------------- EDIT SEVERAL ENTRIES AT ONCE ---------------- */
+let bulkSlot = '';
+function bulkPicked(){
+  const s = cur();
+  return s ? visibleEntries.filter(e => selectedEntries.has(e.id)) : [];
+}
+const bulkLabel = n => `${personAvatar(n)}<span>${escapeHtml(n === me() ? `${n} (you)` : n)}</span>`;
+function markBulkSlot(){
+  document.querySelectorAll('#bSlots [data-slot]').forEach(b => b.classList.toggle('on', b.dataset.slot === bulkSlot));
+}
+function openBulkEdit(){
+  const s = cur(), picked = bulkPicked();
+  if(!picked.length) return;
+  const n = picked.length;
+  $('bulkTitle').textContent = `Edit ${n} entr${n === 1 ? 'y' : 'ies'}`;
+  $('bulkApply').textContent = `Apply to ${n}`;
+  fillChips('bCategory', CATEGORIES.map(c => c.id), '', id => `<span class="cat-emoji">${catIcon(id)}</span>${escapeHtml(id)}`);
+  fillChips('bPayVia', s.payModes, '', m => escapeHtml(m));
+  fillChips('bPaidBy', s.members, '', bulkLabel);
+  bulkSlot = ''; markBulkSlot();
+  $('bDay').value = '';
+  $('bSplitOn').checked = false;
+  $('bSplitBox').style.display = 'none';
+  $('bSplitBox').innerHTML = s.members.map(m => `<label class="split-pill active"><input type="checkbox" data-name="${escapeHtml(m)}" checked>${escapeHtml(m)}</label>`).join('');
+  // Sent-money entries keep their category and receiver; only the rest can change those.
+  const onlyTransfers = picked.every(isTransfer);
+  $('bCatWrap').style.display = $('bSplitWrap').style.display = onlyTransfers ? 'none' : '';
+  openSheet('bulkSheet');
+}
+// tap a chip to choose it, tap again to leave that field unchanged
+[['bCategory', () => CATEGORIES.map(c => c.id), id => `<span class="cat-emoji">${catIcon(id)}</span>${escapeHtml(id)}`],
+ ['bPayVia', () => cur().payModes, m => escapeHtml(m)],
+ ['bPaidBy', () => cur().members, bulkLabel]].forEach(([id, values, label]) => {
+  $(id + 'Chips').addEventListener('click', e => {
+    const chip = e.target.closest('.ef-chip');
+    if(chip) fillChips(id, values(), chip.dataset.value === $(id).value ? '' : chip.dataset.value, label);
+  });
+});
+$('bSlots').addEventListener('click', e => {
+  const b = e.target.closest('[data-slot]');
+  if(b){ bulkSlot = bulkSlot === b.dataset.slot ? '' : b.dataset.slot; markBulkSlot(); }
+});
+$('bSplitOn').addEventListener('change', () => { $('bSplitBox').style.display = $('bSplitOn').checked ? '' : 'none'; });
+$('bSplitBox').addEventListener('change', e => {
+  if(e.target.matches('input[type=checkbox]')) e.target.parentElement.classList.toggle('active', e.target.checked);
+});
+
+$('bulkForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const s = cur(), picked = bulkPicked();
+  const category = $('bCategory').value, payVia = $('bPayVia').value, paidBy = $('bPaidBy').value, day = $('bDay').value;
+  const split = $('bSplitOn').checked ? Array.from(document.querySelectorAll('#bSplitBox input:checked')).map(i => i.dataset.name) : null;
+  if(split && !split.length){ toast('Pick at least one person to share with'); return; }
+  if(!category && !payVia && !paidBy && !bulkSlot && !day && !split){ toast('Nothing to change yet'); return; }
+
+  let changed = 0, skipped = 0;
+  const done = [];
+  for(const en of picked){
+    const xfer = isTransfer(en);
+    if(paidBy && xfer && en.splitAmong[0] === paidBy){ skipped++; continue; }   // sender can't be the receiver
+    if(category && !xfer) en.category = category;
+    if(payVia) en.payVia = payVia;
+    if(paidBy) en.paidBy = paidBy;
+    if(split && !xfer) en.splitAmong = split.slice();
+    if(bulkSlot || day){
+      const [d, t] = String(en.datetime || '').split('T');
+      en.datetime = `${day || d || nowLocal().slice(0, 10)}T${bulkSlot || (t || '00:00').slice(0, 5)}`;
+    }
+    touch(en);
+    done.push(en);
+    changed++;
+  }
+  if(!changed){ toast('Nothing was changed'); return; }
+  touch(s);
+  closeSheet('bulkSheet');
+  selectedEntries.clear();
+  renderSplitDetail(s.id, true);
+  let ok = true;
+  for(const en of done){
+    if(!await push({ type: 'saveEntry', splitId: s.id, entryId: en.id })) ok = false;
+  }
+  if(ok) toast(`Updated ${changed} entr${changed === 1 ? 'y' : 'ies'}${skipped ? ` (${skipped} skipped)` : ''}`);
+});
+
 /* ---------------- SETTLEMENT ---------------- */
-function computeBalances(s){
-  const entries = liveEntries(s);
+function computeBalances(s, only){
+  const entries = only || liveEntries(s);
   const people = dedupe(s.members.concat(...entries.map(e => [e.paidBy, ...e.splitAmong])));
   const paid = {}, share = {}, sent = {}, got = {};
   people.forEach(p => { paid[p] = 0; share[p] = 0; sent[p] = 0; got[p] = 0; });
@@ -1520,16 +1684,20 @@ function computeBalances(s){
 function renderSettlement(){
   const s = cur();
   const c = escapeHtml(s.currency);
-  const entries = liveEntries(s);
+  const entries = settleScope ? liveEntries(s).filter(e => settleScope.has(e.id)) : liveEntries(s);
+  $('settleTitle').textContent = settleScope ? `Settle up · ${entries.length} selected` : 'Settle up';
   const spent = entries.filter(e => e.sign < 0 && !isTransfer(e)).reduce((t, e) => t + e.amount, 0);
   const recv = entries.filter(e => e.sign > 0).reduce((t, e) => t + e.amount, 0);
   const transfers = entries.filter(isTransfer);
-  const { people, share, balance, transactions } = computeBalances(s);
+  const calc = computeBalances(s, entries);
+  const { share, balance, transactions } = calc;
+  // Settling only some entries: leave out people who have nothing to do with them.
+  const people = settleScope ? calc.people.filter(p => calc.paid[p] || share[p] || calc.sent[p] || calc.got[p]) : calc.people;
 
   // Spending by category (expenses only), biggest first.
   const byCat = {};
   entries.filter(e => e.sign < 0 && !isTransfer(e)).forEach(e => {
-    const k = e.category || 'Uncategorised';
+    const k = normCat(e.category) || 'Uncategorised';
     byCat[k] = (byCat[k] || 0) + e.amount;
   });
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
@@ -1824,6 +1992,16 @@ function formatDateTime(local){
     d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }),
     isSlotTime(local.slice(11)) ? slotOf(local.slice(11)).name : d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
   ];
+}
+// "Today", "Yesterday", or "Thu, 3 Dec 2026" for a YYYY-MM-DD key.
+function dayLabel(key){
+  if(!key) return 'No date';
+  const d = new Date(key + 'T00:00:00');
+  if(isNaN(d)) return key;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - d) / 86400000);
+  const full = d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return diff === 0 ? `Today · ${full}` : diff === 1 ? `Yesterday · ${full}` : full;
 }
 function formatDay(ts){ return ts ? new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
 function formatStamp(ts){ return ts ? new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''; }

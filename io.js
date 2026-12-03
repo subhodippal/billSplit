@@ -68,7 +68,7 @@ function reportHtml(s){
       <td>${escapeHtml(e.purpose)}${e.note ? `<small>${escapeHtml(e.note)}</small>` : ''}</td>
       <td>${escapeHtml(e.paidBy)}${e.payVia ? `<small>${escapeHtml(e.payVia)}</small>` : ''}</td>
       <td>${split}</td>
-      <td class="rp-num ${e.sign < 0 ? 'rp-neg' : 'rp-pos'}">${e.sign < 0 ? '−' : '+'}${money(e.amount)}</td>
+      <td class="rp-num ${e.sign > 0 ? 'rp-pos' : ''}">${e.sign > 0 ? '+' : ''}${money(e.amount)}</td>
     </tr>`;
   }).join('');
 
@@ -132,7 +132,7 @@ function reportText(s){
     const excluded = s.members.filter(m => !e.splitAmong.includes(m));
     const split = excluded.length === 0 ? 'everyone'
       : excluded.length < e.splitAmong.length ? `everyone except ${excluded.join(', ')}` : e.splitAmong.join(', ');
-    lines.push(`${i + 1}. ${e.purpose}  ${e.sign < 0 ? '−' : '+'}${money(e.amount)}`);
+    lines.push(`${i + 1}. ${e.purpose}  ${e.sign > 0 ? '+' : ''}${money(e.amount)}`);
     lines.push(`   ${d}${t ? `, ${t}` : ''} · ${e.sign < 0 ? 'paid' : 'received'} by ${e.paidBy}${e.payVia ? ` (${e.payVia})` : ''}`);
     lines.push(`   Split with ${split}`);
     if(e.note) lines.push(`   Note: ${e.note}`);
